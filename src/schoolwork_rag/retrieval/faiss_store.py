@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 from langchain_core.documents import Document
 
 from schoolwork_rag.config import Settings
@@ -152,7 +153,7 @@ class FAISSVectorStore:
         if int(self._index.d) != dimensions:
             raise ValueError(f"Embedding dimensions changed from {self._index.d} to {dimensions}.")
 
-    def _normalize_embeddings(self, embeddings: list[list[float]]) -> np.ndarray:
+    def _normalize_embeddings(self, embeddings: list[list[float]]) -> npt.NDArray[np.float32]:
         array = np.asarray(embeddings, dtype=np.float32)
         if array.ndim != 2:
             raise ValueError("Embeddings must be a 2D array.")
