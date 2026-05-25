@@ -6,13 +6,15 @@ from typing import Any, cast
 
 import chromadb
 import numpy as np
-from chromadb.api.types import IncludeMetadataDocuments, IncludeMetadataDocumentsDistances
 from langchain_core.documents import Document
 
 from schoolwork_rag.config import Settings
 from schoolwork_rag.llm.ollama_client import LLMClient
 from schoolwork_rag.retrieval.common import build_document, sanitize_metadata, summarize_metadatas
 from schoolwork_rag.retrieval.vector_store import IndexedDocumentSummary
+
+QUERY_INCLUDE = cast(Any, ["documents", "metadatas", "distances"])
+GET_INCLUDE = cast(Any, ["metadatas"])
 
 
 class ChromaVectorStore:
@@ -54,7 +56,7 @@ class ChromaVectorStore:
                     [self._llm_client.embed_query(query)], dtype=np.float32
                 ),
                 n_results=k,
-                include=IncludeMetadataDocumentsDistances,
+                include=QUERY_INCLUDE,
             ),
         )
         documents = self._extract_nested_list(results, "documents")
@@ -78,7 +80,7 @@ class ChromaVectorStore:
     def list_documents(self) -> list[IndexedDocumentSummary]:
         if self.count() == 0:
             return []
-        results = cast(dict[str, Any], self._collection.get(include=IncludeMetadataDocuments))
+        results = cast(dict[str, Any], self._collection.get(include=GET_INCLUDE))
         raw_metadatas = results.get("metadatas") or []
         metadatas = [metadata for metadata in raw_metadatas if isinstance(metadata, dict)]
         return summarize_metadatas(metadatas)
