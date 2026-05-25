@@ -1,0 +1,93 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "schoolwork-rag"
+version = "0.1.0"
+description = "Local RAG service for querying schoolwork documents with FastAPI, LangGraph, ChromaDB, and FAISS."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+  { name = "Rayane" }
+]
+dependencies = [
+  "chromadb==0.5.23",
+  "faiss-cpu==1.14.2",
+  "fastapi==0.115.6",
+  "httpx==0.28.1",
+  "langchain-community==0.3.15",
+  "langchain-core==0.3.31",
+  "langchain-text-splitters==0.3.5",
+  "langgraph==0.2.60",
+  "numpy==2.2.1",
+  "pydantic==2.10.4",
+  "pydantic-settings==2.7.0",
+  "pypdf==5.1.0",
+  "python-multipart==0.0.20",
+  "structlog==24.4.0",
+  "unstructured==0.20.2",
+  "uvicorn[standard]==0.34.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "mypy==1.14.1",
+  "pytest==8.3.4",
+  "pytest-asyncio==0.25.2",
+  "pytest-cov==6.0.0",
+  "ruff==0.8.4",
+]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+exclude = [".tmp", "test-artifacts"]
+
+[tool.ruff.lint]
+select = [
+  "E",
+  "F",
+  "I",
+  "B",
+  "UP",
+  "N",
+  "ASYNC",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/conftest.py" = ["E402"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pytest.ini_options]
+addopts = "-ra -p no:cacheprovider"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+packages = ["schoolwork_rag"]
+
+[[tool.mypy.overrides]]
+module = [
+  "chromadb",
+  "chromadb.api.models.Collection",
+  "faiss",
+  "langchain_community.*",
+  "langgraph.*",
+]
+ignore_missing_imports = true

@@ -1,0 +1,4 @@
+A Markov chain is a stochastic process that moves between states.
+The next state depends only on the current state and the transition probabilities.
+This memoryless property is known as the Markov property.
+Markov chains are often introduced with transition matrices and state diagrams.

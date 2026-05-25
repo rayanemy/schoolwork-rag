@@ -1,0 +1,3 @@
+Probability theory studies random experiments, events, and outcomes.
+An event is a subset of the sample space.
+Conditional probability updates beliefs after observing new information.
