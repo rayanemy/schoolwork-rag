@@ -22,8 +22,9 @@ def load_documents(file_path: Path) -> list[Document]:
     if suffix == ".md":
         try:
             return UnstructuredMarkdownLoader(str(file_path), mode="single").load()
-        except LookupError:
-            # Unstructured can require optional local NLTK data that is unavailable in CI.
+        except (LookupError, ModuleNotFoundError):
+            # Unstructured markdown parsing may depend on optional local NLP data or parser
+            # packages that are unavailable in CI or lightweight environments.
             return TextLoader(str(file_path), encoding="utf-8").load()
     raise UnsupportedFileTypeError(f"Unsupported file type: {file_path.suffix}")
 
