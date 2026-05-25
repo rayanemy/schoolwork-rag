@@ -7,9 +7,6 @@ Local, privacy-preserving RAG service for querying school documents with FastAPI
 ![License](https://img.shields.io/badge/License-MIT-yellow)
 [![Ruff](https://img.shields.io/badge/code%20style-ruff-46a758.svg)](https://github.com/astral-sh/ruff)
 
-## Demo
-
-Demo screenshot / GIF placeholder: add `docs/screenshots/demo.gif` after recording a local ingest -> ask flow. The backend is implemented; the Streamlit demo client is intentionally deferred for a later phase.
 
 ## What It Does
 
