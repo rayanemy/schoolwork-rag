@@ -20,3 +20,5 @@ ollama/
 docs/screenshots/*.png
 docs/screenshots/*.gif
 SPEC_*.md
+# benchmark built from private course material
+eval/data/
