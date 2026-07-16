@@ -26,6 +26,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "src"))
 
 from schoolwork_rag.retrieval.keyword import KeywordIndex  # noqa: E402
+from schoolwork_rag.utils import canonical_name, corpus_name  # noqa: E402
 
 BENCHMARK = HERE / "data" / "benchmark.jsonl"
 PAGE_CACHE = HERE / "data" / "pages.jsonl"
@@ -72,7 +73,7 @@ def extract_pages(files: dict[str, Path]) -> list[dict]:
 def build_app(corpus: Path) -> FastAPI:
     items = [json.loads(line) for line in BENCHMARK.open(encoding="utf-8")]
     # canonical name -> file on disk, whatever the accent encoding of its real name
-    files = {path.relative_to(corpus).as_posix(): path for path in corpus.rglob("*.pdf")}
+    files = {corpus_name(path, corpus): path for path in corpus.rglob("*.pdf")}
     pages = extract_pages(files)
     index = KeywordIndex([page["text"] for page in pages])
     lock = threading.Lock()
@@ -139,7 +140,7 @@ def build_app(corpus: Path) -> FastAPI:
 
     @lru_cache(maxsize=256)
     def render(doc: str, page: int, width: int) -> bytes:
-        path = files.get(doc)
+        path = files.get(canonical_name(doc))
         if path is None:
             raise HTTPException(404)
         with render_lock, pymupdf.open(path) as document:
