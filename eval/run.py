@@ -21,6 +21,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "src"))
 
+from judge import Judge  # noqa: E402
 
 from schoolwork_rag.agent.graph import RetrievalAgent  # noqa: E402
 from schoolwork_rag.config import Settings  # noqa: E402
@@ -155,7 +156,125 @@ def percentile(values: list[float], share: float) -> float:
     return ordered[min(len(ordered) - 1, round(share * (len(ordered) - 1)))]
 
 
+def summarize(
+    system: str, items: list[dict], records: dict[str, dict], index_report: dict, with_answers: bool
+) -> dict:
+    answerable = [i for i in items if i["kind"] != "unanswerable"]
+    unanswerable = [i for i in items if i["kind"] == "unanswerable"]
+
+    def recall(group: list[dict], k: int) -> float:
+        hits = [records[i["id"]]["first_hit"] for i in group]
+        return sum(1 for h in hits if h is not None and h <= k) / len(group)
+
+    def accuracy(group: list[dict]) -> float:
+        return sum(records[i["id"]]["verdict"] == "correct" for i in group) / len(group)
+
+    def cites_reference(item: dict) -> bool:
+        gold = {(g["doc"], g["page"]) for g in item["gold_pages"]}
+        return any(tuple(page) in gold for page in records[item["id"]].get("cited", []))
+
+    groups = {
+        "past exams": [i for i in answerable if i["kind"] == "past_exam"],
+        "course, text pages": [
+            i for i in answerable if i["kind"] == "course" and i["modality"] == "text"
+        ],
+        "course, scanned pages": [i for i in answerable if i["modality"] == "scan"],
+    }
+    mrr = statistics.mean(
+        1 / records[i["id"]]["first_hit"] if records[i["id"]]["first_hit"] else 0
+        for i in answerable
+    )
+    summary = {
+        "system": system,
+        "date": date.today().isoformat(),
+        "questions": {"answerable": len(answerable), "unanswerable": len(unanswerable)},
+        "index": index_report,
+        "retrieval": {
+            "recall@1": recall(answerable, 1),
+            f"recall@{K}": recall(answerable, K),
+            f"mrr@{K}": mrr,
+            f"recall@{K} by group": {name: recall(group, K) for name, group in groups.items()},
+        },
+    }
+    if not with_answers:
+        return summary
+    seconds = [records[i["id"]]["seconds"] for i in items]
+    return {
+        **summary,
+        "answers": {
+            "accuracy": accuracy(answerable),
+            "accuracy by group": {name: accuracy(group) for name, group in groups.items()},
+            # a lower bound: an answer can also cite a page the benchmark didn't list
+            "cites a reference page": sum(map(cites_reference, answerable)) / len(answerable),
+            "declined when not covered": sum(
+                records[i["id"]]["verdict"] == "declined" for i in unanswerable
+            )
+            / len(unanswerable),
+        },
+        "latency": {
+            "median_seconds": statistics.median(seconds),
+            "p95_seconds": percentile(seconds, 0.95),
+        },
+    }
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--corpus", type=Path, required=True, help="Folder with the course material."
+    )
+    parser.add_argument("--system", choices=sorted(SYSTEMS), required=True)
+    parser.add_argument("--judge-model", default="qwen3:8b")
+    parser.add_argument("--retrieval-only", action="store_true", help="Skip answers and judging.")
+    args = parser.parse_args()
+
+    items = load_benchmark()
+    system = SYSTEMS[args.system](args.corpus)
+    runs_path = RUNS / f"{args.system}.jsonl"
+    report_path = RUNS / f"{system.index_name}-index.json"
+    records = load_runs(runs_path)
+
+    if not system.is_indexed():
+        print(f"building the {system.index_name} index...", flush=True)
+        report = system.index(held_out_documents(items))
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(json.dumps(report, indent=1), encoding="utf-8")
+    index_report = json.loads(report_path.read_text(encoding="utf-8"))
+    print(
+        f"index: {index_report['chunks']} chunks, {len(index_report['failed'])} files failed",
+        flush=True,
+    )
+
+    for item in items:
+        record = records.setdefault(item["id"], {"id": item["id"]})
+        if item["kind"] != "unanswerable" and "first_hit" not in record:
+            record["retrieved"] = system.retrieve(item["question"], K)
+            record["first_hit"] = first_hit(record["retrieved"], item["gold_pages"])
+        if not args.retrieval_only and "answer" not in record:
+            started = time.perf_counter()
+            try:
+                record.update(system.answer(item["question"]))
+            # a crash on one question counts as a wrong answer, not a stop
+            except Exception as error:
+                record.update({"answer": "", "error": f"{type(error).__name__}: {error}"})
+            record["seconds"] = time.perf_counter() - started
+            save_runs(runs_path, records)
+            print(f"{item['id']}: {record['seconds']:.1f} s", flush=True)
+
+    save_runs(runs_path, records)
+    judge = Judge(model=args.judge_model)
+    for item in [] if args.retrieval_only else items:
+        record = records[item["id"]]
+        if "verdict" not in record:
+            verdict = judge.grade(item, record["answer"])
+            record.update({"verdict": verdict.label, "verdict_reason": verdict.reason})
+            save_runs(runs_path, records)
+
+    summary = summarize(args.system, items, records, index_report, not args.retrieval_only)
+    RESULTS.mkdir(exist_ok=True)
+    (RESULTS / f"{args.system}.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    print(json.dumps(summary, indent=1))
 
 
+if __name__ == "__main__":
+    main()
