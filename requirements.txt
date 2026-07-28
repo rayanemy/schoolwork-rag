@@ -10,6 +10,7 @@ Markdown==3.10.2
 numpy==2.4.4
 pydantic==2.13.4
 pydantic-settings==2.14.1
+pymupdf==2.3
 pypdf==5.1.0
 python-multipart==0.0.29
 structlog==24.4.0

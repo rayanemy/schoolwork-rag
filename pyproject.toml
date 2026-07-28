@@ -25,6 +25,7 @@ dependencies = [
   "numpy==2.4.4",
   "pydantic==2.13.4",
   "pydantic-settings==2.14.1",
+  "pymupdf==2.3",
   "pypdf==5.1.0",
   "python-multipart==0.0.29",
   "structlog==24.4.0",
@@ -98,3 +99,9 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["sqlalchemy", "sqlalchemy.*"]
 follow_imports = "skip"
+
+# pymupdf ships without type annotations
+[[tool.mypy.overrides]]
+module = ["pymupdf", "pymupdf.*"]
+follow_imports = "skip"
+ignore_missing_imports = true
