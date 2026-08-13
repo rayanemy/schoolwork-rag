@@ -28,6 +28,7 @@ dependencies = [
   "pymupdf==2.3",
   "pypdf==5.1.0",
   "python-multipart==0.0.29",
+  "sentence-transformers==6.3.0",
   "structlog==24.4.0",
   "unstructured==0.20.2",
   "uvicorn[standard]==0.34.0",
@@ -92,6 +93,8 @@ module = [
   "faiss",
   "langchain_community.*",
   "langgraph.*",
+  "sentence_transformers.*",
+  "torch.*",
 ]
 ignore_missing_imports = true
 
