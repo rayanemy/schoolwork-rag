@@ -54,6 +54,25 @@ def make_chunks(pages: Sequence[Page], max_chars: int = 1500, overlap: int = 200
     return chunks
 
 
+class Reranker:
+    """Cross-encoder scoring how well a passage answers a question, reading both together."""
+
+    def __init__(self, model_name: str = "BAAI/bge-reranker-v2-m3", max_length: int = 512) -> None:
+        import torch
+        from sentence_transformers import CrossEncoder
+
+        on_gpu = torch.cuda.is_available()
+        self._model = CrossEncoder(
+            model_name,
+            device="cuda" if on_gpu else "cpu",
+            max_length=max_length,
+            model_kwargs={"torch_dtype": torch.float16} if on_gpu else {},
+        )
+
+    def scores(self, query: str, texts: Sequence[str]) -> list[float]:
+        return [
+            float(s) for s in self._model.predict([(query, text) for text in texts], batch_size=16)
+        ]
 
 
 class HybridIndex:
@@ -62,11 +81,13 @@ class HybridIndex:
         chunks: list[Chunk],
         embeddings: np.ndarray,
         embed_query: Callable[[str], list[float]],
+        reranker: Reranker | None = None,
     ) -> None:
         self.chunks = chunks
         self._embeddings = embeddings / np.linalg.norm(embeddings, axis=1, keepdims=True)
         self._embed_query = embed_query
         self._keywords = KeywordIndex([chunk.searchable() for chunk in chunks])
+        self.reranker = reranker
 
     @classmethod
     def build(
@@ -99,12 +120,13 @@ class HybridIndex:
         query: str,
         k: int,
         mode: str = "hybrid",
+        rerank: bool = True,
         candidates: int = 40,
         keep: Callable[[Chunk], bool] = lambda chunk: True,
     ) -> list[tuple[Chunk, float]]:
         """The k best chunks for the query, among those that keep() accepts.
 
-        mode is "dense", "keyword" or "hybrid".
+        mode is "dense", "keyword" or "hybrid"; rerank applies the cross-encoder to the candidates.
         """
         allowed = [i for i, chunk in enumerate(self.chunks) if keep(chunk)]
         rankings = []
@@ -121,4 +143,10 @@ class HybridIndex:
             for rank, index in enumerate(ranking):
                 fused[index] = fused.get(index, 0.0) + 1 / (RRF_K + rank + 1)
         ordered = sorted(fused, key=fused.__getitem__, reverse=True)[:candidates]
+        if rerank and self.reranker is not None and ordered:
+            texts = [self.chunks[i].searchable() for i in ordered]
+            scored = sorted(
+                zip(ordered, self.reranker.scores(query, texts), strict=True), key=lambda x: -x[1]
+            )
+            return [(self.chunks[i], score) for i, score in scored[:k]]
         return [(self.chunks[i], fused[i]) for i in ordered[:k]]
