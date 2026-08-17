@@ -1,7 +1,7 @@
 """Measure a version of the assistant on the benchmark: retrieval, answers, refusals and latency.
 
     python eval/run.py --corpus "C:/Users/me/Desktop/Exams" --system baseline
-    python eval/run.py --corpus "C:/Users/me/Desktop/Exams" --system baseline --retrieval-only
+    python eval/run.py --corpus "C:/Users/me/Desktop/Exams" --system v2-rerank --retrieval-only
 
 Per-question details go to eval/data/runs/ (they quote the course), aggregate scores to results/.
 Each answer and verdict is saved at once, so an interrupted run resumes where it stopped.
@@ -25,11 +25,15 @@ from judge import Judge  # noqa: E402
 
 from schoolwork_rag.agent.graph import RetrievalAgent  # noqa: E402
 from schoolwork_rag.config import Settings  # noqa: E402
+from schoolwork_rag.ingestion.documents import read_corpus  # noqa: E402
 from schoolwork_rag.ingestion.loaders import discover_supported_files  # noqa: E402
 from schoolwork_rag.ingestion.pipeline import IngestionPipeline  # noqa: E402
 from schoolwork_rag.ingestion.splitter import DocumentSplitter  # noqa: E402
+from schoolwork_rag.ingestion.vision import VisionReader  # noqa: E402
 from schoolwork_rag.llm.ollama_client import OllamaClient  # noqa: E402
+from schoolwork_rag.retrieval.embeddings import Embedder  # noqa: E402
 from schoolwork_rag.retrieval.factory import create_vector_store  # noqa: E402
+from schoolwork_rag.retrieval.hybrid import HybridIndex, Reranker, make_chunks  # noqa: E402
 from schoolwork_rag.utils import corpus_name  # noqa: E402
 
 BENCHMARK = HERE / "data" / "benchmark.jsonl"
@@ -105,8 +109,84 @@ class Baseline:
         return {"answer": outcome.answer, "cited": cited, "steps": outcome.retrieval_steps}
 
 
-SYSTEMS: dict[str, Callable[[Path], Baseline]] = {
+class Hybrid:
+    """The new search: pages read with PyMuPDF and a vision model, then hybrid search over them.
+
+    Variants sharing an embedding model share one index; mode, rerank and use_vision only change
+    how it is searched.
+    """
+
+    def __init__(
+        self,
+        corpus: Path,
+        mode: str,
+        rerank: bool,
+        use_vision: bool = True,
+        embedder: str = "BAAI/bge-m3",
+        index_name: str = "v2",
+    ) -> None:
+        self.corpus = corpus
+        self.mode = mode
+        self.rerank = rerank
+        self.use_vision = use_vision
+        self.embedder_name = embedder
+        self.index_name = index_name
+        self.folder = INDEXES / index_name
+        self.settings = Settings(ollama_timeout_seconds=600)
+        self._embedder: Embedder | None = None
+        self._index: HybridIndex | None = None
+
+    def embedder(self) -> Embedder:
+        if self._embedder is None:
+            self._embedder = Embedder(self.embedder_name)
+        return self._embedder
+
+    def is_indexed(self) -> bool:
+        return (self.folder / "chunks.jsonl").exists()
+
+    def index(self, held_out: set[str]) -> dict:
+        started = time.perf_counter()
+        reader = VisionReader("gemma4:e4b", self.settings.ollama_base_url, INDEXES / "vision.jsonl")
+        pages, copies = read_corpus(self.corpus, read_image=reader, skip=held_out.__contains__)
+        read_minutes = (time.perf_counter() - started) / 60
+        chunks = make_chunks(pages)
+        embedder = self.embedder()
+        index = HybridIndex.build(chunks, embedder.embed_texts, embedder.embed_query)
+        index.save(self.folder)
+        return {
+            "files": len({p.doc for p in pages}),
+            "duplicates dropped": sum(len(c) for c in copies.values()),
+            "pages": len(pages),
+            "pages read by the vision model": sum(p.source == "vision" for p in pages),
+            "chunks": len(chunks),
+            "embedder": self.embedder_name,
+            "failed": [],
+            "reading minutes": read_minutes,
+            "minutes": (time.perf_counter() - started) / 60,
+        }
+
+    def retrieve(self, question: str, k: int) -> list[PageRef]:
+        if self._index is None:
+            self._index = HybridIndex.load(self.folder, self.embedder().embed_query)
+            if self.rerank:
+                self._index.reranker = Reranker()
+        found = self._index.search(
+            question,
+            k,
+            mode=self.mode,
+            rerank=self.rerank,
+            keep=lambda chunk: self.use_vision or chunk.metadata["source"] != "vision",
+        )
+        return [(chunk.doc, chunk.page) for chunk, _ in found]
+
+
+SYSTEMS: dict[str, Callable[[Path], Baseline | Hybrid]] = {
     "baseline": Baseline,
+    "v2-keyword": lambda corpus: Hybrid(corpus, "keyword", rerank=False),
+    "v2-dense": lambda corpus: Hybrid(corpus, "dense", rerank=False),
+    "v2-dense-no-vision": lambda corpus: Hybrid(corpus, "dense", rerank=False, use_vision=False),
+    "v2-hybrid": lambda corpus: Hybrid(corpus, "hybrid", rerank=False),
+    "v2-rerank": lambda corpus: Hybrid(corpus, "hybrid", rerank=True),
 }
 
 
