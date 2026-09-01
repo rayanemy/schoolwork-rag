@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     chat_model: str = Field(default="llama3.2")
     embed_model: str = Field(default="nomic-embed-text")
     ollama_timeout_seconds: float = Field(default=120.0, gt=0)
+    # a cap on answer length, so a model that starts repeating itself stops in seconds
+    max_answer_tokens: int = Field(default=800, gt=0)
 
     vector_backend: str = Field(default="chroma")
     vector_collection: str = Field(default="schoolwork")
