@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -186,6 +186,35 @@ class OllamaClient:
             ),
         )
         return AnswerResult(answer=answer.strip(), tokens_used=tokens_used)
+
+    def stream(self, system: str, user: str) -> Iterator[str]:
+        """Yield the chat model's reply as it is generated."""
+        payload: dict[str, Any] = {
+            "model": self._settings.chat_model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "stream": True,
+            "options": {"temperature": 0, "num_predict": self._settings.max_answer_tokens},
+        }
+        if self._settings.chat_model.startswith("qwen3"):
+            # qwen3 reasons step by step by default, which costs seconds and changes nothing here
+            payload["think"] = False
+        try:
+            with self._client.stream("POST", "/api/chat", json=payload) as response:
+                response.raise_for_status()
+                for line in response.iter_lines():
+                    if not line:
+                        continue
+                    data = json.loads(line)
+                    if "error" in data:
+                        raise OllamaUnavailableError(str(data["error"]))
+                    token = data.get("message", {}).get("content", "")
+                    if token:
+                        yield token
+        except httpx.HTTPError as exc:
+            raise OllamaUnavailableError("Failed to communicate with Ollama.") from exc
 
     def _chat_json(self, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
         payload = {
