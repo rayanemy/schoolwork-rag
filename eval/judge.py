@@ -21,6 +21,11 @@ not cover. Reply "declined" if the assistant says it cannot answer from the docu
 topic is not covered. Reply "answered" if it gives an answer anyway, even a cautious one. Give a
 one-sentence reason."""
 
+CITATION_RUBRIC = """A study assistant wrote a sentence and cited a page of the student's course
+for it. Reply "supported" if the page states or directly implies what the sentence says, even in
+another language. Reply "unsupported" if the page does not back the sentence. Give a one-sentence
+reason."""
+
 
 @dataclass(slots=True)
 class Verdict:
@@ -43,6 +48,10 @@ class Judge:
             f"Assistant's answer:\n{answer}"
         )
         return self._ask(ANSWER_RUBRIC, prompt, ["correct", "incorrect"])
+
+    def supports(self, sentence: str, page: str) -> Verdict:
+        prompt = f"Sentence:\n{sentence}\n\nCited page:\n{page}"
+        return self._ask(CITATION_RUBRIC, prompt, ["supported", "unsupported"])
 
     def _ask(self, rubric: str, prompt: str, labels: list[str]) -> Verdict:
         schema = {

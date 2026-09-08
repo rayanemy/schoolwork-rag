@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import statistics
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import date
 from pathlib import Path
 
@@ -24,6 +25,7 @@ sys.path.insert(0, str(HERE.parent / "src"))
 from judge import Judge  # noqa: E402
 
 from schoolwork_rag.agent.graph import RetrievalAgent  # noqa: E402
+from schoolwork_rag.agent.grounded import GroundedAgent  # noqa: E402
 from schoolwork_rag.config import Settings  # noqa: E402
 from schoolwork_rag.ingestion.documents import read_corpus  # noqa: E402
 from schoolwork_rag.ingestion.loaders import discover_supported_files  # noqa: E402
@@ -124,6 +126,7 @@ class Hybrid:
         use_vision: bool = True,
         embedder: str = "BAAI/bge-m3",
         index_name: str = "v2",
+        chat_model: str = "qwen3:8b",
     ) -> None:
         self.corpus = corpus
         self.mode = mode
@@ -132,9 +135,10 @@ class Hybrid:
         self.embedder_name = embedder
         self.index_name = index_name
         self.folder = INDEXES / index_name
-        self.settings = Settings(ollama_timeout_seconds=600)
+        self.settings = Settings(chat_model=chat_model, ollama_timeout_seconds=600)
         self._embedder: Embedder | None = None
         self._index: HybridIndex | None = None
+        self._agent: GroundedAgent | None = None
 
     def embedder(self) -> Embedder:
         if self._embedder is None:
@@ -165,12 +169,15 @@ class Hybrid:
             "minutes": (time.perf_counter() - started) / 60,
         }
 
-    def retrieve(self, question: str, k: int) -> list[PageRef]:
+    def loaded(self) -> HybridIndex:
         if self._index is None:
             self._index = HybridIndex.load(self.folder, self.embedder().embed_query)
             if self.rerank:
                 self._index.reranker = Reranker()
-        found = self._index.search(
+        return self._index
+
+    def retrieve(self, question: str, k: int) -> list[PageRef]:
+        found = self.loaded().search(
             question,
             k,
             mode=self.mode,
@@ -178,6 +185,32 @@ class Hybrid:
             keep=lambda chunk: self.use_vision or chunk.metadata["source"] != "vision",
         )
         return [(chunk.doc, chunk.page) for chunk, _ in found]
+
+    def answer(self, question: str) -> dict:
+        if self._agent is None:
+            self._agent = GroundedAgent(self.loaded(), OllamaClient(self.settings), k=K)
+        result = self._agent.run(question)
+        return {
+            "answer": result.answer,
+            "declined": result.declined,
+            "shown": [(chunk.doc, chunk.page) for chunk, _ in result.sources],
+            "cited": [(chunk.doc, chunk.page) for chunk, _ in result.cited_sources()],
+            "claims": [
+                {"sentence": sentence, "page": result.sources[number - 1][0].text}
+                for sentence, number in claims(result.answer)
+            ],
+            "timings": result.timings,
+        }
+
+
+def claims(answer: str) -> list[tuple[str, int]]:
+    """Each sentence of an answer paired with each source it cites."""
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", answer)
+    return [
+        (re.sub(r"\s?\[\d+\]", "", sentence).strip(), int(number))
+        for sentence in sentences
+        for number in dict.fromkeys(re.findall(r"\[(\d+)\]", sentence))
+    ]
 
 
 SYSTEMS: dict[str, Callable[[Path], Baseline | Hybrid]] = {
@@ -187,6 +220,10 @@ SYSTEMS: dict[str, Callable[[Path], Baseline | Hybrid]] = {
     "v2-dense-no-vision": lambda corpus: Hybrid(corpus, "dense", rerank=False, use_vision=False),
     "v2-hybrid": lambda corpus: Hybrid(corpus, "hybrid", rerank=False),
     "v2-rerank": lambda corpus: Hybrid(corpus, "hybrid", rerank=True),
+    # the full assistant, with three local chat models that fit an 8 GB gpu
+    "v2-qwen3": lambda corpus: Hybrid(corpus, "hybrid", rerank=True, chat_model="qwen3:8b"),
+    "v2-gemma4": lambda corpus: Hybrid(corpus, "hybrid", rerank=True, chat_model="gemma4:e4b"),
+    "v2-llama3.2": lambda corpus: Hybrid(corpus, "hybrid", rerank=True, chat_model="llama3.2"),
 }
 
 
@@ -229,6 +266,17 @@ def save_runs(path: Path, records: dict[str, dict]) -> None:
         except PermissionError:
             time.sleep(0.25)
     temporary.replace(path)
+
+
+def citation_support(records: Iterable[dict]) -> dict[str, float]:
+    """Share of (sentence, cited page) pairs where the judge finds the page backs the sentence."""
+    labels = [label for record in records for label in record.get("support", [])]
+    if not labels:
+        return {}
+    return {
+        "citations checked": len(labels),
+        "citations supported": labels.count("supported") / len(labels),
+    }
 
 
 def percentile(values: list[float], share: float) -> float:
@@ -286,6 +334,7 @@ def summarize(
             "accuracy by group": {name: accuracy(group) for name, group in groups.items()},
             # a lower bound: an answer can also cite a page the benchmark didn't list
             "cites a reference page": sum(map(cites_reference, answerable)) / len(answerable),
+            **citation_support(records.values()),
             "declined when not covered": sum(
                 records[i["id"]]["verdict"] == "declined" for i in unanswerable
             )
@@ -348,6 +397,11 @@ def main() -> None:
         if "verdict" not in record:
             verdict = judge.grade(item, record["answer"])
             record.update({"verdict": verdict.label, "verdict_reason": verdict.reason})
+            save_runs(runs_path, records)
+        if "claims" in record and "support" not in record:
+            record["support"] = [
+                judge.supports(claim["sentence"], claim["page"]).label for claim in record["claims"]
+            ]
             save_runs(runs_path, records)
 
     summary = summarize(args.system, items, records, index_report, not args.retrieval_only)
