@@ -33,3 +33,7 @@ class InvalidBatchPathError(RagSchoolworkError):
 
 class EmptyIngestionError(RagSchoolworkError):
     """Raised when a file could not produce ingestible content."""
+
+
+class IndexNotBuiltError(RagSchoolworkError):
+    """Raised when the course index is needed before it was built."""
