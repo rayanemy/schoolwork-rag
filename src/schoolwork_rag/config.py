@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     retry_min_relevant: int = Field(default=2, ge=1)
     max_retries: int = Field(default=1, ge=0)
 
+    corpus_dir: Path = Field(default=Path("./data/courses"))
+    index_dir: Path = Field(default=Path("./storage/index"))
+    embedding_model: str = Field(default="BAAI/bge-m3")
+    rerank_model: str = Field(default="BAAI/bge-reranker-v2-m3")
+    vision_model: str = Field(default="gemma4:e4b")
+    answer_top_k: int = Field(default=5, gt=0)
+
     data_dir: Path = Field(default=Path("./data"))
     upload_dir: Path = Field(default=Path("./data/uploads"))
     allow_batch_ingest: bool = Field(default=True)

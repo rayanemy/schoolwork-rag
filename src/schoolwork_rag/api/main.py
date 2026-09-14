@@ -12,51 +12,28 @@ import structlog
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from schoolwork_rag.agent.graph import RetrievalAgent
 from schoolwork_rag.api.routes import router
 from schoolwork_rag.config import Settings, get_settings
 from schoolwork_rag.exceptions import (
-    BatchIngestDisabledError,
     DocumentNotFoundError,
-    EmptyIngestionError,
-    InvalidBatchPathError,
+    IndexNotBuiltError,
     OllamaUnavailableError,
     ResetDisabledError,
-    UnsupportedFileTypeError,
 )
-from schoolwork_rag.ingestion.pipeline import IngestionPipeline
-from schoolwork_rag.ingestion.splitter import DocumentSplitter
+from schoolwork_rag.library import Library
 from schoolwork_rag.llm.ollama_client import LLMClient, OllamaClient
 from schoolwork_rag.logging_config import configure_logging, get_logger
-from schoolwork_rag.retrieval.factory import create_vector_store
-from schoolwork_rag.retrieval.vector_store import VectorStore
 
 
 def create_app(
     settings: Settings | None = None,
     llm_client: LLMClient | OllamaClient | None = None,
-    vector_store: VectorStore | None = None,
-    ingestion_pipeline: IngestionPipeline | None = None,
-    retrieval_agent: RetrievalAgent | None = None,
+    library: Library | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     resolved_settings = settings or get_settings()
     configure_logging(resolved_settings)
-
     resolved_llm_client = llm_client or OllamaClient(resolved_settings)
-    resolved_vector_store = vector_store or create_vector_store(
-        resolved_settings, resolved_llm_client
-    )
-    splitter = DocumentSplitter(resolved_settings)
-    resolved_ingestion_pipeline = ingestion_pipeline or IngestionPipeline(
-        vector_store=resolved_vector_store,
-        splitter=splitter,
-    )
-    resolved_retrieval_agent = retrieval_agent or RetrievalAgent(
-        settings=resolved_settings,
-        vector_store=resolved_vector_store,
-        llm_client=resolved_llm_client,
-    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -68,17 +45,15 @@ def create_app(
                 close_method()
 
     app = FastAPI(
-        title="RAG Schoolwork",
-        description="Local document question answering for school materials.",
-        version="0.1.0",
+        title="Schoolwork RAG",
+        description="Local question answering over a student's course material.",
+        version="0.2.0",
         lifespan=lifespan,
     )
-    app.include_router(router)
+    app.include_router(router, prefix="/api")
     app.state.settings = resolved_settings
     app.state.llm_client = resolved_llm_client
-    app.state.vector_store = resolved_vector_store
-    app.state.ingestion_pipeline = resolved_ingestion_pipeline
-    app.state.retrieval_agent = resolved_retrieval_agent
+    app.state.library = library or Library(resolved_settings)
     app.state.logger = get_logger("schoolwork_rag.api")
 
     _register_middleware(app)
@@ -129,18 +104,6 @@ def _register_exception_handlers(app: FastAPI) -> None:
     async def handle_reset_disabled(_: Request, exc: ResetDisabledError) -> JSONResponse:
         return error_response(403, str(exc))
 
-    @app.exception_handler(BatchIngestDisabledError)
-    async def handle_batch_disabled(_: Request, exc: BatchIngestDisabledError) -> JSONResponse:
-        return error_response(403, str(exc))
-
-    @app.exception_handler(UnsupportedFileTypeError)
-    async def handle_unsupported_type(_: Request, exc: UnsupportedFileTypeError) -> JSONResponse:
-        return error_response(400, str(exc))
-
-    @app.exception_handler(InvalidBatchPathError)
-    async def handle_invalid_path(_: Request, exc: InvalidBatchPathError) -> JSONResponse:
-        return error_response(400, str(exc))
-
-    @app.exception_handler(EmptyIngestionError)
-    async def handle_empty_ingestion(_: Request, exc: EmptyIngestionError) -> JSONResponse:
-        return error_response(400, str(exc))
+    @app.exception_handler(IndexNotBuiltError)
+    async def handle_index_not_built(_: Request, exc: IndexNotBuiltError) -> JSONResponse:
+        return error_response(409, str(exc))
