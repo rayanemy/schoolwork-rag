@@ -66,3 +66,19 @@ def test_an_index_reloads_identically(tmp_path: Path) -> None:
 
     assert [c.id for c in reloaded.chunks] == [c.id for c in index.chunks]
     assert reloaded.search("fourier", k=1)[0][0].text == "fourier transform of a signal"
+
+
+def test_rebuilding_only_embeds_new_chunks() -> None:
+    embedded: list[str] = []
+
+    def embed_texts(texts: list[str]) -> list[list[float]]:
+        embedded.extend(texts)
+        return [[1.0, float(len(text))] for text in texts]
+
+    old = make_chunks([page("IE SGBD/a.pdf", 1, "first page")])
+    first = HybridIndex.build(old, embed_texts, lambda query: [1.0, 0.0])
+    new = make_chunks([page("IE SGBD/a.pdf", 1, "first page"), page("IE SGBD/b.pdf", 1, "added")])
+    second = HybridIndex.build(new, embed_texts, lambda query: [1.0, 0.0], reuse=first)
+
+    assert (first.newly_embedded, second.newly_embedded) == (1, 1)
+    assert len(embedded) == 2 and "added" in embedded[1]

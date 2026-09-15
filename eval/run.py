@@ -16,6 +16,7 @@ import statistics
 import sys
 import time
 from collections.abc import Callable, Iterable
+from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 
@@ -27,15 +28,14 @@ from judge import Judge  # noqa: E402
 from schoolwork_rag.agent.graph import RetrievalAgent  # noqa: E402
 from schoolwork_rag.agent.grounded import GroundedAgent  # noqa: E402
 from schoolwork_rag.config import Settings  # noqa: E402
-from schoolwork_rag.ingestion.documents import read_corpus  # noqa: E402
 from schoolwork_rag.ingestion.loaders import discover_supported_files  # noqa: E402
 from schoolwork_rag.ingestion.pipeline import IngestionPipeline  # noqa: E402
 from schoolwork_rag.ingestion.splitter import DocumentSplitter  # noqa: E402
-from schoolwork_rag.ingestion.vision import VisionReader  # noqa: E402
+from schoolwork_rag.library import build_index  # noqa: E402
 from schoolwork_rag.llm.ollama_client import OllamaClient  # noqa: E402
 from schoolwork_rag.retrieval.embeddings import Embedder  # noqa: E402
 from schoolwork_rag.retrieval.factory import create_vector_store  # noqa: E402
-from schoolwork_rag.retrieval.hybrid import HybridIndex, Reranker, make_chunks  # noqa: E402
+from schoolwork_rag.retrieval.hybrid import HybridIndex, Reranker  # noqa: E402
 from schoolwork_rag.utils import corpus_name  # noqa: E402
 
 BENCHMARK = HERE / "data" / "benchmark.jsonl"
@@ -132,42 +132,29 @@ class Hybrid:
         self.mode = mode
         self.rerank = rerank
         self.use_vision = use_vision
-        self.embedder_name = embedder
         self.index_name = index_name
         self.folder = INDEXES / index_name
-        self.settings = Settings(chat_model=chat_model, ollama_timeout_seconds=600)
+        self.settings = Settings(
+            corpus_dir=corpus,
+            index_dir=INDEXES,
+            embedding_model=embedder,
+            chat_model=chat_model,
+            ollama_timeout_seconds=600,
+        )
         self._embedder: Embedder | None = None
         self._index: HybridIndex | None = None
         self._agent: GroundedAgent | None = None
 
     def embedder(self) -> Embedder:
         if self._embedder is None:
-            self._embedder = Embedder(self.embedder_name)
+            self._embedder = Embedder(self.settings.embedding_model)
         return self._embedder
 
     def is_indexed(self) -> bool:
         return (self.folder / "chunks.jsonl").exists()
 
     def index(self, held_out: set[str]) -> dict:
-        started = time.perf_counter()
-        reader = VisionReader("gemma4:e4b", self.settings.ollama_base_url, INDEXES / "vision.jsonl")
-        pages, copies = read_corpus(self.corpus, read_image=reader, skip=held_out.__contains__)
-        read_minutes = (time.perf_counter() - started) / 60
-        chunks = make_chunks(pages)
-        embedder = self.embedder()
-        index = HybridIndex.build(chunks, embedder.embed_texts, embedder.embed_query)
-        index.save(self.folder)
-        return {
-            "files": len({p.doc for p in pages}),
-            "duplicates dropped": sum(len(c) for c in copies.values()),
-            "pages": len(pages),
-            "pages read by the vision model": sum(p.source == "vision" for p in pages),
-            "chunks": len(chunks),
-            "embedder": self.embedder_name,
-            "failed": [],
-            "reading minutes": read_minutes,
-            "minutes": (time.perf_counter() - started) / 60,
-        }
+        return asdict(build_index(self.settings, self.folder, skip=held_out.__contains__))
 
     def loaded(self) -> HybridIndex:
         if self._index is None:

@@ -88,6 +88,7 @@ class HybridIndex:
         self._embed_query = embed_query
         self._keywords = KeywordIndex([chunk.searchable() for chunk in chunks])
         self.reranker = reranker
+        self.newly_embedded = 0
 
     @classmethod
     def build(
@@ -96,11 +97,21 @@ class HybridIndex:
         embed_texts: Callable[[list[str]], list[list[float]]],
         embed_query: Callable[[str], list[float]],
         batch_size: int = 32,
+        reuse: HybridIndex | None = None,
     ) -> HybridIndex:
-        vectors: list[list[float]] = []
-        for start in range(0, len(chunks), batch_size):
-            vectors += embed_texts([c.searchable() for c in chunks[start : start + batch_size]])
-        return cls(chunks, np.asarray(vectors, dtype=np.float32), embed_query)
+        """Embed the chunks; with reuse, a chunk whose text is already in that index keeps its
+        vector, so re-indexing after adding a file only embeds the new chunks."""
+        known: dict[str, np.ndarray] = {}
+        if reuse is not None:
+            known = {c.searchable(): reuse._embeddings[i] for i, c in enumerate(reuse.chunks)}
+        missing = list(dict.fromkeys(c.searchable() for c in chunks if c.searchable() not in known))
+        for start in range(0, len(missing), batch_size):
+            batch = missing[start : start + batch_size]
+            known.update(zip(batch, np.asarray(embed_texts(batch), dtype=np.float32), strict=True))
+        vectors = np.asarray([known[c.searchable()] for c in chunks], dtype=np.float32)
+        index = cls(chunks, vectors, embed_query)
+        index.newly_embedded = len(missing)
+        return index
 
     def save(self, folder: Path) -> None:
         folder.mkdir(parents=True, exist_ok=True)
