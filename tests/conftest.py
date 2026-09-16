@@ -14,13 +14,8 @@ SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-from schoolwork_rag.agent.graph import RetrievalAgent
-from schoolwork_rag.api.main import create_app
 from schoolwork_rag.config import Settings
-from schoolwork_rag.ingestion.pipeline import IngestionPipeline
-from schoolwork_rag.ingestion.splitter import DocumentSplitter
 from schoolwork_rag.llm.ollama_client import AnswerResult, ChunkGrade, RouteDecision
-from schoolwork_rag.retrieval.factory import create_vector_store
 from schoolwork_rag.utils import utcnow_iso
 
 
@@ -111,26 +106,6 @@ def build_settings(tmp_path: Path, backend: str = "faiss", **overrides: object) 
     )
     settings.ensure_directories()
     return settings
-
-
-def build_test_app(tmp_path: Path, backend: str = "faiss"):
-    settings = build_settings(tmp_path, backend=backend)
-    llm_client = FakeLLMClient()
-    vector_store = create_vector_store(settings, llm_client)
-    splitter = DocumentSplitter(settings)
-    ingestion_pipeline = IngestionPipeline(vector_store=vector_store, splitter=splitter)
-    retrieval_agent = RetrievalAgent(
-        settings=settings,
-        vector_store=vector_store,
-        llm_client=llm_client,
-    )
-    return create_app(
-        settings=settings,
-        llm_client=llm_client,
-        vector_store=vector_store,
-        ingestion_pipeline=ingestion_pipeline,
-        retrieval_agent=retrieval_agent,
-    )
 
 
 def make_chunk(

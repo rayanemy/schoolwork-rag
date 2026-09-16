@@ -1,0 +1,106 @@
+from collections.abc import Iterator
+from pathlib import Path
+
+import httpx
+import numpy as np
+import pymupdf
+import pytest
+
+from schoolwork_rag.api.main import create_app
+from schoolwork_rag.config import Settings
+from schoolwork_rag.library import Library
+from schoolwork_rag.retrieval.hybrid import Chunk, HybridIndex
+
+DOC = "IE AO/AO2-processeur.pdf"
+
+
+class FakeChat:
+    def check_health(self) -> bool:
+        return True
+
+    def stream(self, system: str, user: str) -> Iterator[str]:
+        yield "Le PC contient l'adresse de la prochaine instruction [1]."
+
+
+def make_app(tmp_path: Path) -> httpx.AsyncClient:
+    corpus = tmp_path / "courses"
+    (corpus / "IE AO").mkdir(parents=True)
+    document = pymupdf.open()
+    document.new_page().insert_text((72, 72), "Le registre PC")
+    document.save(corpus / DOC)
+
+    chunks = [
+        Chunk(
+            id=f"{DOC}#p1#0",
+            doc=DOC,
+            page=1,
+            text="Le registre PC contient l'adresse de la prochaine instruction.",
+            metadata={"course": "AO", "course_done": "false", "doc_type": "lecture"},
+        )
+    ]
+    index = HybridIndex(chunks, np.ones((1, 2), dtype=np.float32), lambda query: [1.0, 1.0])
+    settings = Settings(env="test", corpus_dir=corpus, index_dir=tmp_path / "index")
+    app = create_app(settings, FakeChat(), Library(settings, index=index, chat=FakeChat()))
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+
+
+@pytest.mark.asyncio
+async def test_health_reports_the_index(tmp_path: Path) -> None:
+    async with make_app(tmp_path) as client:
+        payload = (await client.get("/api/health")).json()
+
+    assert payload == {"status": "ok", "ollama_available": True, "index_built": True}
+
+
+@pytest.mark.asyncio
+async def test_courses_and_search(tmp_path: Path) -> None:
+    async with make_app(tmp_path) as client:
+        courses = (await client.get("/api/courses")).json()
+        hits = (await client.post("/api/search", json={"query": "registre PC"})).json()
+
+    assert courses == [{"course": "AO", "documents": 1, "exam_taken": False}]
+    assert hits[0]["document"] == DOC and hits[0]["page"] == 1
+
+
+@pytest.mark.asyncio
+async def test_ask_returns_the_cited_pages(tmp_path: Path) -> None:
+    async with make_app(tmp_path) as client:
+        response = await client.post("/api/ask", json={"question": "Que contient le PC ?"})
+
+    payload = response.json()
+    assert response.status_code == 200
+    assert payload["cited"] == [1] and not payload["declined"]
+    assert payload["sources"][0]["document"] == DOC
+
+
+@pytest.mark.asyncio
+async def test_page_images_stay_inside_the_corpus(tmp_path: Path) -> None:
+    async with make_app(tmp_path) as client:
+        image = await client.get("/api/pages/image", params={"doc": DOC, "page": 1, "width": 300})
+        outside = await client.get("/api/pages/image", params={"doc": "../secret.pdf", "page": 1})
+        missing = await client.get("/api/pages/image", params={"doc": DOC, "page": 9})
+
+    assert image.status_code == 200 and image.headers["content-type"] == "image/jpeg"
+    assert outside.status_code == 404 and missing.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_questions_before_the_index_is_built_get_a_clear_error(tmp_path: Path) -> None:
+    settings = Settings(env="test", corpus_dir=tmp_path, index_dir=tmp_path / "none")
+    app = create_app(settings, FakeChat())
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/api/ask", json={"question": "Que contient le PC ?"})
+
+    assert response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_streamed_answer_ends_with_the_checked_answer(tmp_path: Path) -> None:
+    async with make_app(tmp_path) as client:
+        response = await client.post("/api/ask/stream", json={"question": "Que contient le PC ?"})
+
+    events = [block.split("\n")[0] for block in response.text.strip().split("\n\n")]
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert events == ["event: sources", "event: token", "event: done"]
