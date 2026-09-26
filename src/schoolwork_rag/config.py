@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     rerank_model: str = Field(default="BAAI/bge-reranker-v2-m3")
     vision_model: str = Field(default="gemma4:e4b")
     answer_top_k: int = Field(default=5, gt=0)
+    # the study app, once built with npm run build
+    app_dir: Path = Field(default=Path("./app/dist"))
 
     data_dir: Path = Field(default=Path("./data"))
     upload_dir: Path = Field(default=Path("./data/uploads"))

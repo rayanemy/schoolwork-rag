@@ -11,6 +11,7 @@ from uuid import uuid4
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from schoolwork_rag.api.routes import router
 from schoolwork_rag.config import Settings, get_settings
@@ -58,6 +59,8 @@ def create_app(
 
     _register_middleware(app)
     _register_exception_handlers(app)
+    if resolved_settings.app_dir.is_dir():
+        app.mount("/", StaticFiles(directory=resolved_settings.app_dir, html=True), name="app")
 
     return app
 
