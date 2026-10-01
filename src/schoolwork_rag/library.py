@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 import pymupdf
 
 from schoolwork_rag.agent.grounded import ChatModel, GroundedAgent, GroundedAnswer, Source
@@ -19,6 +20,19 @@ from schoolwork_rag.ingestion.vision import VisionReader
 from schoolwork_rag.llm.ollama_client import OllamaClient
 from schoolwork_rag.retrieval.embeddings import Embedder
 from schoolwork_rag.retrieval.hybrid import Chunk, HybridIndex, Reranker, make_chunks
+
+EXAM_TYPES = {"exam", "correction", "quiz"}
+TEACHING_TYPES = {"lecture", "exercises", "lab"}
+
+
+@dataclass(slots=True)
+class RadarPage:
+    doc: str
+    page: int | None
+    doc_type: str
+    # past exam pages whose closest course pages include this one
+    exam_pages: int
+    exams: list[str]
 
 
 @dataclass(slots=True)
@@ -130,6 +144,35 @@ class Library:
 
     def ask(self, question: str, course: str | None = None) -> GroundedAnswer:
         return self.agent().run(question, course=course)
+
+    def radar(self, course: str, per_exam_page: int = 3, top: int = 12) -> list[RadarPage]:
+        """The course pages that past exams draw on most: each exam page votes for its closest
+        lecture, exercise and lab pages, and pages are ranked by their votes."""
+        index = self.index()
+        in_course = [i for i, c in enumerate(index.chunks) if c.metadata["course"] == course]
+        exams = [i for i in in_course if index.chunks[i].metadata["doc_type"] in EXAM_TYPES]
+        teaching = [i for i in in_course if index.chunks[i].metadata["doc_type"] in TEACHING_TYPES]
+        if not exams or not teaching:
+            return []
+        votes: dict[tuple[str, int | None], set[int]] = {}
+        for exam, row in zip(exams, index.similarity(exams, teaching), strict=True):
+            for column in np.argsort(-row)[:per_exam_page]:
+                chunk = index.chunks[teaching[column]]
+                votes.setdefault((chunk.doc, chunk.page), set()).add(exam)
+        first_chunk = {
+            (index.chunks[i].doc, index.chunks[i].page): index.chunks[i] for i in teaching
+        }
+        ranked = sorted(votes.items(), key=lambda item: (-len(item[1]), item[0][0]))[:top]
+        return [
+            RadarPage(
+                doc=doc,
+                page=page,
+                doc_type=first_chunk[doc, page].metadata["doc_type"],
+                exam_pages=len(voters),
+                exams=sorted({index.chunks[e].doc for e in voters}),
+            )
+            for (doc, page), voters in ranked
+        ]
 
     def page(self, doc: str, page: int | None) -> list[Chunk]:
         return [c for c in self.index().chunks if c.doc == doc and c.page == page]

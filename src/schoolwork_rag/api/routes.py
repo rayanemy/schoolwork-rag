@@ -17,6 +17,7 @@ from schoolwork_rag.api.schemas import (
     HealthResponse,
     IndexResponse,
     PageHit,
+    RadarResponse,
     SearchRequest,
 )
 from schoolwork_rag.exceptions import IndexNotBuiltError, RagSchoolworkError, ResetDisabledError
@@ -57,6 +58,21 @@ def health(request: Request) -> HealthResponse:
 @router.get("/courses", response_model=list[CourseResponse])
 def courses(request: Request) -> list[CourseResponse]:
     return [CourseResponse.model_validate(course) for course in library_of(request).courses()]
+
+
+@router.get("/courses/{course}/radar", response_model=list[RadarResponse])
+def radar(request: Request, course: str) -> list[RadarResponse]:
+    """The course pages past exams draw on most, to revise first."""
+    return [
+        RadarResponse(
+            document=page.doc,
+            page=page.page,
+            type=page.doc_type,
+            exam_pages=page.exam_pages,
+            exams=page.exams,
+        )
+        for page in library_of(request).radar(course)
+    ]
 
 
 @router.post("/search", response_model=list[PageHit])

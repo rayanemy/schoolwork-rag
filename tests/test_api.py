@@ -104,3 +104,27 @@ async def test_streamed_answer_ends_with_the_checked_answer(tmp_path: Path) -> N
     events = [block.split("\n")[0] for block in response.text.strip().split("\n\n")]
     assert response.headers["content-type"].startswith("text/event-stream")
     assert events == ["event: sources", "event: token", "event: done"]
+
+
+@pytest.mark.asyncio
+async def test_radar_ranks_the_pages_exams_draw_on(tmp_path: Path) -> None:
+    metadata = {"course": "AO", "course_done": "false"}
+    pages = [
+        ("lecture", "IE AO/cours.pdf", [1.0, 0.0, 0.0]),
+        ("lecture", "IE AO/cours2.pdf", [0.0, 1.0, 0.0]),
+        ("exam", "IE AO/exam-2024.pdf", [0.9, 0.1, 0.0]),
+        ("exam", "IE AO/exam-2025.pdf", [1.0, 0.0, 0.1]),
+    ]
+    chunks = [
+        Chunk(id=str(n), doc=doc, page=1, text=doc, metadata={**metadata, "doc_type": kind})
+        for n, (kind, doc, _) in enumerate(pages)
+    ]
+    vectors = np.asarray([vector for _, _, vector in pages], dtype=np.float32)
+    index = HybridIndex(chunks, vectors, lambda query: [1.0, 0.0, 0.0])
+    settings = Settings(env="test", corpus_dir=tmp_path, index_dir=tmp_path / "index")
+    library = Library(settings, index=index, chat=FakeChat())
+
+    radar = library.radar("AO", per_exam_page=1)
+
+    assert [(page.doc, page.exam_pages) for page in radar] == [("IE AO/cours.pdf", 2)]
+    assert radar[0].exams == ["IE AO/exam-2024.pdf", "IE AO/exam-2025.pdf"]

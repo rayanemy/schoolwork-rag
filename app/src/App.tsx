@@ -1,9 +1,17 @@
 import { useEffect, useState } from "react";
 
-import { type Answer, type Course, type PageHit, askStream, listCourses } from "./api";
+import {
+  type Answer,
+  type Course,
+  type PageHit,
+  type RadarPage,
+  askStream,
+  listCourses,
+} from "./api";
 import AnswerCard from "./components/AnswerCard";
 import CoursePicker from "./components/CoursePicker";
 import PageViewer from "./components/PageViewer";
+import Radar from "./components/Radar";
 import SourceList from "./components/SourceList";
 
 export default function App() {
@@ -15,6 +23,7 @@ export default function App() {
   const [sources, setSources] = useState<PageHit[]>([]);
   const [draft, setDraft] = useState("");
   const [selected, setSelected] = useState(1);
+  const [opened, setOpened] = useState<RadarPage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -28,6 +37,7 @@ export default function App() {
     setLoading(true);
     setError("");
     setAnswer(null);
+    setOpened(null);
     setSources([]);
     setDraft("");
     try {
@@ -61,6 +71,7 @@ export default function App() {
           onSelect={(picked) => {
             setCourse(picked);
             setAnswer(null);
+            setOpened(null);
           }}
         />
       </header>
@@ -89,10 +100,17 @@ export default function App() {
           {answer && !answer.declined && (
             <SourceList answer={answer} selected={selected} onSelect={setSelected} />
           )}
+          {!answer && !loading && course && <Radar course={course} onOpen={setOpened} />}
         </section>
 
         <aside className="viewer">
-          {source ? <PageViewer hit={source} number={selected} /> : <Placeholder />}
+          {opened ? (
+            <PageViewer hit={opened} />
+          ) : source ? (
+            <PageViewer hit={source} number={selected} />
+          ) : (
+            <Placeholder />
+          )}
         </aside>
       </main>
     </div>

@@ -9,6 +9,14 @@ export type PageHit = {
   score: number;
 };
 
+export type RadarPage = {
+  document: string;
+  page: number | null;
+  type: string;
+  exam_pages: number;
+  exams: string[];
+};
+
 export type Answer = {
   answer: string;
   declined: boolean;
@@ -32,6 +40,9 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const listCourses = () => call<Course[]>("/courses");
+
+export const radar = (course: string) =>
+  call<RadarPage[]>(`/courses/${encodeURIComponent(course)}/radar`);
 
 export type StreamHandlers = {
   onSources: (sources: PageHit[]) => void;

@@ -126,6 +126,11 @@ class HybridIndex:
         ]
         return cls(chunks, np.load(folder / "embeddings.npy"), embed_query)
 
+    def similarity(self, rows: list[int], columns: list[int]) -> np.ndarray:
+        """Cosine similarity between two groups of chunks, given by their positions."""
+        result: np.ndarray = self._embeddings[rows] @ self._embeddings[columns].T
+        return result
+
     def search(
         self,
         query: str,

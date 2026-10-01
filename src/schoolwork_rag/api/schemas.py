@@ -17,6 +17,14 @@ class CourseResponse(BaseModel):
     exam_taken: bool
 
 
+class RadarResponse(BaseModel):
+    document: str
+    page: int | None
+    type: str
+    exam_pages: int
+    exams: list[str]
+
+
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1)
     course: str | None = None

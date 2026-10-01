@@ -276,6 +276,11 @@ figure.page {
   color: var(--muted);
 }
 
+.radar h2 {
+  margin: 8px 0 0;
+  font-size: 16px;
+}
+
 .hint {
   color: var(--muted);
   font-size: 13px;
