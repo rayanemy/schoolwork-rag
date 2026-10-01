@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Grade answers</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f1115; color: #e6e8ec; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px; }
+  .progress { color: #9097a3; font-size: 14px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: #9097a3; margin: 20px 0 6px; }
+  .box { padding: 14px 16px; border: 1px solid #2a2f3a; border-radius: 10px; background: #171a21; white-space: pre-wrap; line-height: 1.55; }
+  .answer { border-color: #6aa8ff; }
+  .buttons { display: flex; gap: 10px; margin-top: 20px; }
+  button { font: inherit; padding: 10px 18px; border-radius: 8px; border: 1px solid #2a2f3a; background: #1e222b; color: inherit; cursor: pointer; }
+  button.chosen { border-color: #6aa8ff; background: #6aa8ff33; }
+  .keys { color: #9097a3; font-size: 13px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="progress" id="progress"></div>
+  <h2>Question</h2><div class="box" id="question"></div>
+  <h2>Réponse de référence</h2><div class="box" id="reference"></div>
+  <h2>Réponse à noter</h2><div class="box answer" id="answer"></div>
+  <div class="buttons" id="buttons"></div>
+  <div class="keys">1 / 2 pour noter · flèches pour naviguer</div>
+</main>
+<script>
+let items = [], position = 0;
+// an answerable question is graded on its content; an unanswerable one on whether it declined
+const LABELS = {
+  answerable: [["correct", "Correcte"], ["incorrect", "Incorrecte"]],
+  unanswerable: [["declined", "A refusé de répondre"], ["answered", "A répondu quand même"]],
+};
+const $ = (id) => document.getElementById(id);
+
+function show() {
+  const item = items[position];
+  const done = items.filter((i) => i.grade).length;
+  $("progress").textContent = `${position + 1} / ${items.length} · ${done} notées`;
+  $("question").textContent = item.question;
+  $("reference").textContent = item.reference_answer;
+  $("answer").textContent = item.answer || "(pas de réponse)";
+  const labels = LABELS[item.kind === "unanswerable" ? "unanswerable" : "answerable"];
+  $("buttons").replaceChildren(...labels.map(([label, text], n) => {
+    const button = document.createElement("button");
+    button.textContent = `${n + 1} · ${text}`;
+    button.className = item.grade === label ? "chosen" : "";
+    button.onclick = () => grade(label);
+    return button;
+  }));
+}
+
+async function grade(label) {
+  const item = items[position];
+  await fetch(`/items/${encodeURIComponent(item.key)}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label }),
+  });
+  item.grade = label;
+  position = Math.min(position + 1, items.length - 1);
+  show();
+}
+
+document.addEventListener("keydown", (event) => {
+  const item = items[position];
+  const labels = LABELS[item.kind === "unanswerable" ? "unanswerable" : "answerable"];
+  if (event.key === "1" || event.key === "2") grade(labels[Number(event.key) - 1][0]);
+  if (event.key === "ArrowRight") { position = Math.min(position + 1, items.length - 1); show(); }
+  if (event.key === "ArrowLeft") { position = Math.max(position - 1, 0); show(); }
+});
+
+fetch("/items").then((r) => r.json()).then((data) => {
+  items = data;
+  position = Math.max(0, items.findIndex((i) => !i.grade));
+  show();
+});
+</script>
+</body>
+</html>
