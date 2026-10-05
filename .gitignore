@@ -22,3 +22,5 @@ docs/screenshots/*.gif
 SPEC_*.md
 # benchmark built from private course material
 eval/data/
+# the fine-tuned embedder
+models/
