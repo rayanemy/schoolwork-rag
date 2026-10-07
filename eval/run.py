@@ -43,6 +43,7 @@ RUNS = HERE / "data" / "runs"
 INDEXES = HERE / "data" / "indexes"
 RESULTS = HERE.parent / "results"
 K = 5
+FINETUNED = str(HERE.parent / "models" / "bge-m3-courses")
 
 PageRef = tuple[str, int | None]
 
@@ -207,6 +208,13 @@ SYSTEMS: dict[str, Callable[[Path], Baseline | Hybrid]] = {
     "v2-dense-no-vision": lambda corpus: Hybrid(corpus, "dense", rerank=False, use_vision=False),
     "v2-hybrid": lambda corpus: Hybrid(corpus, "hybrid", rerank=False),
     "v2-rerank": lambda corpus: Hybrid(corpus, "hybrid", rerank=True),
+    # the embedder fine-tuned on the course with training/finetune.py, in its own index
+    "v2-finetuned-dense": lambda corpus: Hybrid(
+        corpus, "dense", rerank=False, embedder=FINETUNED, index_name="v2-finetuned"
+    ),
+    "v2-finetuned": lambda corpus: Hybrid(
+        corpus, "hybrid", rerank=True, embedder=FINETUNED, index_name="v2-finetuned"
+    ),
     # the full assistant, with three local chat models that fit an 8 GB gpu
     "v2-qwen3": lambda corpus: Hybrid(corpus, "hybrid", rerank=True, chat_model="qwen3:8b"),
     "v2-gemma4": lambda corpus: Hybrid(corpus, "hybrid", rerank=True, chat_model="gemma4:e4b"),
