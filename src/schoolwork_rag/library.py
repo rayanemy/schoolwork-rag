@@ -61,11 +61,7 @@ def build_index(
     read_minutes = (time.perf_counter() - started) / 60
     chunks = make_chunks(pages)
     embedder = Embedder(settings.embedding_model)
-    previous = None
-    if (folder / "chunks.jsonl").exists():
-        previous = HybridIndex.load(folder, embedder.embed_query)
-    index = HybridIndex.build(chunks, embedder.embed_texts, embedder.embed_query, reuse=previous)
-    index.save(folder)
+    index = HybridIndex.build(chunks, embedder.embed_texts, embedder.embed_query, folder=folder)
     return IndexReport(
         files=len({page.doc for page in pages}),
         duplicates_dropped=sum(len(paths) for paths in copies.values()),
@@ -96,7 +92,7 @@ class Library:
         self._render_lock = threading.Lock()
 
     def is_built(self) -> bool:
-        return self._index is not None or (self._settings.index_dir / "chunks.jsonl").exists()
+        return self._index is not None or (self._settings.index_dir / "chroma").exists()
 
     def build(self) -> IndexReport:
         report = build_index(self._settings, self._settings.index_dir)
@@ -132,9 +128,7 @@ class Library:
         )
 
     def search(self, query: str, course: str | None = None, k: int = 5) -> list[Source]:
-        return self.index().search(
-            query, k, keep=lambda chunk: course is None or chunk.metadata["course"] == course
-        )
+        return self.index().search(query, k, where={"course": course} if course else None)
 
     def agent(self) -> GroundedAgent:
         if self._agent is None:

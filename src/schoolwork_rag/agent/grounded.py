@@ -169,11 +169,8 @@ class GroundedAgent:
     def _retrieve(self, state: AnswerState) -> dict[str, object]:
         started = time.perf_counter()
         course = state["course"]
-
-        def in_course(chunk: Chunk) -> bool:
-            return course is None or chunk.metadata.get("course") == course
-
-        sources = self._index.search(state["question"], self._k, keep=in_course)
+        where = {"course": course} if course else None
+        sources = self._index.search(state["question"], self._k, where=where)
         return {"sources": sources, "timings": {"retrieve": time.perf_counter() - started}}
 
     def _route(self, state: AnswerState) -> str:

@@ -21,9 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from schoolwork_rag.agent.grounded import looks_french  # noqa: E402
-from schoolwork_rag.retrieval.hybrid import Chunk  # noqa: E402
+from schoolwork_rag.retrieval.hybrid import Chunk, open_collection, read_chunks  # noqa: E402
 
-CHUNKS = ROOT / "eval" / "data" / "indexes" / "v2" / "chunks.jsonl"
+INDEX = ROOT / "eval" / "data" / "indexes" / "v2"
 BENCHMARK = ROOT / "eval" / "data" / "benchmark.jsonl"
 PAIRS = ROOT / "eval" / "data" / "training_pairs.jsonl"
 SKIPPED_TYPES = {"exam", "correction", "quiz"}
@@ -56,7 +56,7 @@ def main() -> None:
     items = [json.loads(line) for line in BENCHMARK.open(encoding="utf-8")]
     reserved_pages = {(g["doc"], g["page"]) for item in items for g in item["gold_pages"]}
     held_out = {doc for item in items for doc in item["exclude_docs"]}
-    chunks = [Chunk(**json.loads(line)) for line in CHUNKS.open(encoding="utf-8")]
+    chunks = read_chunks(open_collection(INDEX))
     candidates = [chunk for chunk in chunks if eligible(chunk, reserved_pages, held_out)]
     random.Random(args.seed).shuffle(candidates)
 

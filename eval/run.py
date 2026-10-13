@@ -152,7 +152,7 @@ class Hybrid:
         return self._embedder
 
     def is_indexed(self) -> bool:
-        return (self.folder / "chunks.jsonl").exists()
+        return (self.folder / "chroma").exists()
 
     def index(self, held_out: set[str]) -> dict:
         return asdict(build_index(self.settings, self.folder, skip=held_out.__contains__))
@@ -170,7 +170,7 @@ class Hybrid:
             k,
             mode=self.mode,
             rerank=self.rerank,
-            keep=lambda chunk: self.use_vision or chunk.metadata["source"] != "vision",
+            where=None if self.use_vision else {"source": "text"},
         )
         return [(chunk.doc, chunk.page) for chunk, _ in found]
 
