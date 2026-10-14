@@ -38,7 +38,8 @@ def make_app(tmp_path: Path) -> httpx.AsyncClient:
             metadata={"course": "AO", "course_done": "false", "doc_type": "lecture"},
         )
     ]
-    index = HybridIndex(chunks, np.ones((1, 2), dtype=np.float32), lambda query: [1.0, 1.0])
+    vectors = np.ones((1, 2), dtype=np.float32)
+    index = HybridIndex.from_vectors(chunks, vectors, lambda query: [1.0, 1.0])
     settings = Settings(env="test", corpus_dir=corpus, index_dir=tmp_path / "index")
     app = create_app(settings, FakeChat(), Library(settings, index=index, chat=FakeChat()))
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
@@ -120,7 +121,7 @@ async def test_radar_ranks_the_pages_exams_draw_on(tmp_path: Path) -> None:
         for n, (kind, doc, _) in enumerate(pages)
     ]
     vectors = np.asarray([vector for _, _, vector in pages], dtype=np.float32)
-    index = HybridIndex(chunks, vectors, lambda query: [1.0, 0.0, 0.0])
+    index = HybridIndex.from_vectors(chunks, vectors, lambda query: [1.0, 0.0, 0.0])
     settings = Settings(env="test", corpus_dir=tmp_path, index_dir=tmp_path / "index")
     library = Library(settings, index=index, chat=FakeChat())
 

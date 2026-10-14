@@ -42,7 +42,7 @@ def index() -> HybridIndex:
         )
         for n, (course, text) in enumerate(PAGES, 1)
     ]
-    return HybridIndex(chunks, np.eye(2, dtype=np.float32), lambda query: [1.0, 1.0])
+    return HybridIndex.from_vectors(chunks, np.eye(2, dtype=np.float32), lambda query: [1.0, 1.0])
 
 
 def test_citations_of_sources_never_shown_are_removed() -> None:

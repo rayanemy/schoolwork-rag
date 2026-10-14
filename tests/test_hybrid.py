@@ -37,10 +37,12 @@ def small_index() -> HybridIndex:
     topics = {"transaction": 0, "sql": 1, "fourier": 2}
 
     def embed_query(query: str) -> list[float]:
-        topic = topics[next(t for t in topics if t in query)]
-        return [1.0 if index == topic else 0.0 for index in range(3)]
+        return [
+            1.0 if index == topics[next(t for t in topics if t in query)] else 0.0
+            for index in range(3)
+        ]
 
-    return HybridIndex(chunks, vectors, embed_query)
+    return HybridIndex.from_vectors(chunks, vectors, embed_query)
 
 
 def test_each_mode_finds_the_matching_chunk() -> None:
@@ -50,25 +52,37 @@ def test_each_mode_finds_the_matching_chunk() -> None:
         assert best.text == "sql update syntax"
 
 
-def test_keep_filters_chunks_before_ranking() -> None:
-    index = small_index()
+def test_metadata_filter_applies_to_both_searches() -> None:
+    pages = [page("IE SGBD/a.pdf", 1, "sql update syntax"), page("IE AO/b.pdf", 1, "sql update")]
+    pages[1].metadata = {**METADATA, "course": "AO"}
+    chunks = make_chunks(pages)
+    index = HybridIndex.from_vectors(chunks, np.eye(2, dtype=np.float32), lambda query: [0, 1])
 
-    found = index.search("sql update", k=3, keep=lambda chunk: chunk.doc != "IE SGBD/1.pdf")
-
-    assert all(chunk.doc != "IE SGBD/1.pdf" for chunk, _ in found)
+    for mode in ("dense", "keyword", "hybrid"):
+        found = index.search("sql update", k=3, mode=mode, where={"course": "SGBD"})
+        assert found and all(chunk.metadata["course"] == "SGBD" for chunk, _ in found)
 
 
 def test_an_index_reloads_identically(tmp_path: Path) -> None:
-    index = small_index()
-    index.save(tmp_path)
+    texts = ["transactions and isolation levels", "sql update syntax"]
+    chunks = make_chunks([page(f"IE SGBD/{i}.pdf", 1, text) for i, text in enumerate(texts)])
+    vectors = {"transactions": [1.0, 0.0], "sql": [0.0, 1.0]}
 
-    reloaded = HybridIndex.load(tmp_path, index._embed_query)
+    def embed_texts(batch: list[str]) -> list[list[float]]:
+        return [next(v for word, v in vectors.items() if word in text) for text in batch]
 
-    assert [c.id for c in reloaded.chunks] == [c.id for c in index.chunks]
-    assert reloaded.search("fourier", k=1)[0][0].text == "fourier transform of a signal"
+    def embed_query(query: str) -> list[float]:
+        return embed_texts([query])[0]
+
+    built = HybridIndex.build(chunks, embed_texts, embed_query, folder=tmp_path)
+    reloaded = HybridIndex.load(tmp_path, embed_query)
+
+    assert [c.id for c in reloaded.chunks] == [c.id for c in built.chunks]
+    assert reloaded.chunks[0].metadata == built.chunks[0].metadata
+    assert reloaded.search("sql", k=1, mode="dense")[0][0].text == "sql update syntax"
 
 
-def test_rebuilding_only_embeds_new_chunks() -> None:
+def test_rebuilding_only_embeds_new_chunks(tmp_path: Path) -> None:
     embedded: list[str] = []
 
     def embed_texts(texts: list[str]) -> list[list[float]]:
@@ -76,9 +90,10 @@ def test_rebuilding_only_embeds_new_chunks() -> None:
         return [[1.0, float(len(text))] for text in texts]
 
     old = make_chunks([page("IE SGBD/a.pdf", 1, "first page")])
-    first = HybridIndex.build(old, embed_texts, lambda query: [1.0, 0.0])
+    first = HybridIndex.build(old, embed_texts, lambda query: [1.0, 0.0], folder=tmp_path)
     new = make_chunks([page("IE SGBD/a.pdf", 1, "first page"), page("IE SGBD/b.pdf", 1, "added")])
-    second = HybridIndex.build(new, embed_texts, lambda query: [1.0, 0.0], reuse=first)
+    second = HybridIndex.build(new, embed_texts, lambda query: [1.0, 0.0], folder=tmp_path)
 
     assert (first.newly_embedded, second.newly_embedded) == (1, 1)
     assert len(embedded) == 2 and "added" in embedded[1]
+    assert len(HybridIndex.load(tmp_path, lambda query: [1.0, 0.0]).chunks) == 2
