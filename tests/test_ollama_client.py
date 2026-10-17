@@ -1,6 +1,4 @@
-from __future__ import annotations
-
-from unittest.mock import Mock
+import json
 
 import httpx
 import pytest
@@ -10,62 +8,52 @@ from schoolwork_rag.exceptions import OllamaUnavailableError
 from schoolwork_rag.llm.ollama_client import OllamaClient
 
 
-def test_ollama_client_healthcheck_returns_false_on_error(workspace_tmp_path):
-    settings = Settings(
-        env="test",
-        ollama_base_url="http://ollama.test",
-        data_dir=workspace_tmp_path / "data",
-        upload_dir=workspace_tmp_path / "uploads",
-        chroma_persist_dir=workspace_tmp_path / "chroma",
-        faiss_index_dir=workspace_tmp_path / "faiss",
-    )
-    settings.ensure_directories()
-    client = OllamaClient(settings)
-    client._client.get = Mock(side_effect=httpx.ConnectError("boom"))  # type: ignore[method-assign]
-
-    assert client.check_health() is False
+def client_answering(handler: httpx.MockTransport, model: str = "qwen3:8b") -> OllamaClient:
+    client = OllamaClient(Settings(env="test", chat_model=model))
+    client._client = httpx.Client(base_url="http://ollama.test", transport=handler)
+    return client
 
 
-def test_ollama_client_embed_raises_on_http_failure(workspace_tmp_path):
-    settings = Settings(
-        env="test",
-        ollama_base_url="http://ollama.test",
-        data_dir=workspace_tmp_path / "data",
-        upload_dir=workspace_tmp_path / "uploads",
-        chroma_persist_dir=workspace_tmp_path / "chroma",
-        faiss_index_dir=workspace_tmp_path / "faiss",
-    )
-    settings.ensure_directories()
-    client = OllamaClient(settings)
-    client._client.post = Mock(side_effect=httpx.ConnectError("boom"))  # type: ignore[method-assign]
+def test_stream_yields_each_piece_of_the_reply() -> None:
+    requests: list[dict] = []
 
-    with pytest.raises(OllamaUnavailableError):
-        client.embed_texts(["hello"])
+    def reply(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content))
+        lines = [
+            {"message": {"content": "Le PC "}},
+            {"message": {"content": "[1]."}},
+            {"done": True},
+        ]
+        return httpx.Response(200, text="\n".join(json.dumps(line) for line in lines))
+
+    pieces = list(client_answering(httpx.MockTransport(reply)).stream("system", "question"))
+
+    assert pieces == ["Le PC ", "[1]."]
+    assert requests[0]["think"] is False and requests[0]["options"]["num_predict"] == 800
 
 
-def test_ollama_client_route_question_parses_structured_output(workspace_tmp_path):
-    settings = Settings(
-        env="test",
-        ollama_base_url="http://ollama.test",
-        data_dir=workspace_tmp_path / "data",
-        upload_dir=workspace_tmp_path / "uploads",
-        chroma_persist_dir=workspace_tmp_path / "chroma",
-        faiss_index_dir=workspace_tmp_path / "faiss",
-    )
-    settings.ensure_directories()
-    client = OllamaClient(settings)
-    response = Mock()
-    response.raise_for_status = Mock()
-    response.json = Mock(
-        return_value={
-            "message": {"content": '{"decision":"factual_query","reason":"specific lookup"}'},
-            "prompt_eval_count": 10,
-            "eval_count": 3,
-        }
-    )
-    client._client.post = Mock(return_value=response)  # type: ignore[method-assign]
+def test_models_without_reasoning_get_no_think_flag() -> None:
+    requests: list[dict] = []
 
-    decision = client.route_question("What is a Markov chain?")
+    def reply(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, text=json.dumps({"done": True}))
 
-    assert decision.decision == "factual_query"
-    assert decision.reason == "specific lookup"
+    list(client_answering(httpx.MockTransport(reply), model="llama3.2").stream("s", "q"))
+
+    assert "think" not in requests[0]
+
+
+def test_errors_from_ollama_become_unavailable_errors() -> None:
+    def fail(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=json.dumps({"error": "model not found"}))
+
+    with pytest.raises(OllamaUnavailableError, match="model not found"):
+        list(client_answering(httpx.MockTransport(fail)).stream("system", "question"))
+
+
+def test_health_check_is_false_when_ollama_is_down() -> None:
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused")
+
+    assert client_answering(httpx.MockTransport(down)).check_health() is False
