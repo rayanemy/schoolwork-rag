@@ -22,6 +22,7 @@ from chromadb.types import Where
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from schoolwork_rag.ingestion.documents import Page
+from schoolwork_rag.retrieval.embeddings import load_offline_first
 from schoolwork_rag.retrieval.keyword import KeywordIndex
 
 # reciprocal rank fusion constant: 60 is the value from the original paper (Cormack et al., 2009)
@@ -76,7 +77,8 @@ class Reranker:
         from sentence_transformers import CrossEncoder
 
         on_gpu = torch.cuda.is_available()
-        self._model = CrossEncoder(
+        self._model = load_offline_first(
+            CrossEncoder,
             model_name,
             device="cuda" if on_gpu else "cpu",
             max_length=max_length,
@@ -85,7 +87,10 @@ class Reranker:
 
     def scores(self, query: str, texts: Sequence[str]) -> list[float]:
         return [
-            float(s) for s in self._model.predict([(query, text) for text in texts], batch_size=16)
+            float(score)
+            for score in self._model.predict(
+                [(query, text) for text in texts], batch_size=16, show_progress_bar=False
+            )
         ]
 
 
