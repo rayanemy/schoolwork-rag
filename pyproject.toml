@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "schoolwork-rag"
-version = "0.1.0"
-description = "Local RAG service for querying schoolwork documents with FastAPI, LangGraph, ChromaDB, and FAISS."
+version = "0.2.0"
+description = "Local RAG over a student's course PDFs: hybrid search, reranking, cited answers, an MCP server and a React app."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -14,24 +14,17 @@ authors = [
 ]
 dependencies = [
   "chromadb==1.5.9",
-  "faiss-cpu==1.14.2",
   "fastapi==0.136.1",
   "httpx==0.28.1",
-  "langchain-community==0.3.15",
-  "langchain-core==0.3.86",
   "langchain-text-splitters==0.3.5",
   "langgraph==0.2.60",
-  "Markdown==3.10.2",
   "mcp==2.4.1",
   "numpy==2.4.4",
   "pydantic==2.13.4",
   "pydantic-settings==2.14.1",
   "pymupdf==2.3",
-  "pypdf==5.1.0",
-  "python-multipart==0.0.29",
   "sentence-transformers==6.3.0",
   "structlog==24.4.0",
-  "unstructured==0.20.2",
   "uvicorn[standard]==0.34.0",
 ]
 
@@ -97,21 +90,8 @@ mypy_path = "src"
 packages = ["schoolwork_rag"]
 
 [[tool.mypy.overrides]]
-module = [
-  "chromadb",
-  "chromadb.api.models.Collection",
-  "faiss",
-  "langchain_community.*",
-  "langgraph.*",
-  "sentence_transformers.*",
-  "torch.*",
-]
+module = ["langgraph.*", "sentence_transformers.*", "torch.*"]
 ignore_missing_imports = true
-
-# installed with langchain-community, and newer than this version of mypy
-[[tool.mypy.overrides]]
-module = ["sqlalchemy", "sqlalchemy.*"]
-follow_imports = "skip"
 
 # pymupdf ships without type annotations
 [[tool.mypy.overrides]]

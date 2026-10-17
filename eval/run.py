@@ -1,6 +1,6 @@
 """Measure a version of the assistant on the benchmark: retrieval, answers, refusals and latency.
 
-    python eval/run.py --corpus "C:/Users/me/Desktop/Exams" --system baseline
+    python eval/run.py --corpus "C:/Users/me/Desktop/Exams" --system v2-qwen3
     python eval/run.py --corpus "C:/Users/me/Desktop/Exams" --system v2-rerank --retrieval-only
 
 Per-question details go to eval/data/runs/ (they quote the course), aggregate scores to results/.
@@ -25,18 +25,12 @@ sys.path.insert(0, str(HERE.parent / "src"))
 
 from judge import Judge  # noqa: E402
 
-from schoolwork_rag.agent.graph import RetrievalAgent  # noqa: E402
 from schoolwork_rag.agent.grounded import GroundedAgent  # noqa: E402
 from schoolwork_rag.config import Settings  # noqa: E402
-from schoolwork_rag.ingestion.loaders import discover_supported_files  # noqa: E402
-from schoolwork_rag.ingestion.pipeline import IngestionPipeline  # noqa: E402
-from schoolwork_rag.ingestion.splitter import DocumentSplitter  # noqa: E402
 from schoolwork_rag.library import build_index  # noqa: E402
 from schoolwork_rag.llm.ollama_client import OllamaClient  # noqa: E402
 from schoolwork_rag.retrieval.embeddings import Embedder  # noqa: E402
-from schoolwork_rag.retrieval.factory import create_vector_store  # noqa: E402
 from schoolwork_rag.retrieval.hybrid import HybridIndex, Reranker  # noqa: E402
-from schoolwork_rag.utils import corpus_name  # noqa: E402
 
 BENCHMARK = HERE / "data" / "benchmark.jsonl"
 RUNS = HERE / "data" / "runs"
@@ -46,70 +40,6 @@ K = 5
 FINETUNED = str(HERE.parent / "models" / "bge-m3-courses")
 
 PageRef = tuple[str, int | None]
-
-
-class Baseline:
-    """The project as it was before the overhaul, measured without changing its code."""
-
-    index_name = "baseline"
-
-    def __init__(self, corpus: Path) -> None:
-        self.corpus = corpus
-        self.settings = Settings(
-            chat_model="llama3.2",
-            embed_model="nomic-embed-text",
-            vector_backend="chroma",
-            vector_collection="baseline",
-            chroma_persist_dir=INDEXES / "baseline",
-            ollama_timeout_seconds=600,
-        )
-        llm = OllamaClient(self.settings)
-        self.store = create_vector_store(self.settings, llm)
-        self.pipeline = IngestionPipeline(self.store, DocumentSplitter(self.settings))
-        self.agent = RetrievalAgent(self.settings, self.store, llm)
-
-    def index(self, held_out: set[str]) -> dict:
-        files = [
-            path
-            for path in discover_supported_files(self.corpus)
-            if corpus_name(path, self.corpus) not in held_out
-        ]
-        failures = []
-        started = time.perf_counter()
-        for path in files:
-            try:
-                self.pipeline.ingest_file(path)
-            except Exception as error:  # a file the old pipeline cannot read is part of its result
-                failures.append(
-                    {"doc": corpus_name(path, self.corpus), "error": type(error).__name__}
-                )
-        return {
-            "files": len(files),
-            "failed": failures,
-            "chunks": self.store.count(),
-            "minutes": (time.perf_counter() - started) / 60,
-        }
-
-    def is_indexed(self) -> bool:
-        return self.store.count() > 0
-
-    def retrieve(self, question: str, k: int) -> list[PageRef]:
-        chunks = self.store.similarity_search(query=question, k=k)
-        return [
-            (corpus_name(Path(c.metadata["source"]), self.corpus), c.metadata.get("page_number"))
-            for c in chunks
-        ]
-
-    def answer(self, question: str) -> dict:
-        outcome = self.agent.run(question=question, k=self.settings.default_top_k)
-        cited = [
-            (
-                corpus_name(Path(doc.metadata["source"]), self.corpus),
-                doc.metadata.get("page_number"),
-            )
-            for doc in outcome.sources
-        ]
-        return {"answer": outcome.answer, "cited": cited, "steps": outcome.retrieval_steps}
 
 
 class Hybrid:
@@ -201,8 +131,9 @@ def claims(answer: str) -> list[tuple[str, int]]:
     ]
 
 
-SYSTEMS: dict[str, Callable[[Path], Baseline | Hybrid]] = {
-    "baseline": Baseline,
+# the original pipeline (chroma, nomic-embed-text, llama3.2 grading each chunk) was measured as
+# "baseline" with this script before it was replaced; its scores stay in results/baseline.json
+SYSTEMS: dict[str, Callable[[Path], Hybrid]] = {
     "v2-keyword": lambda corpus: Hybrid(corpus, "keyword", rerank=False),
     "v2-dense": lambda corpus: Hybrid(corpus, "dense", rerank=False),
     "v2-dense-no-vision": lambda corpus: Hybrid(corpus, "dense", rerank=False, use_vision=False),
