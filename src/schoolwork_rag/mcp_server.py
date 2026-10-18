@@ -48,11 +48,12 @@ def search_courses(query: str, course: str | None = None, k: int = 5) -> list[di
 
 
 @server.tool()
-def read_page(document: str, page: int) -> str:
-    """Return the full text of one page, as named in search results."""
+def read_page(document: str, page: int | None = None) -> str:
+    """Return the full text of one page, as named in search results; files without pages (notes,
+    code) need no page."""
     chunks = library.page(document, page)
     if not chunks:
-        return f"No page {page} in {document}."
+        return f"No page {page} in {document}." if page else f"No document named {document}."
     return "\n".join(chunk.text for chunk in chunks)
 
 

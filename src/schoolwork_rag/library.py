@@ -168,8 +168,9 @@ class Library:
             for (doc, page), voters in ranked
         ]
 
-    def page(self, doc: str, page: int | None) -> list[Chunk]:
-        return [c for c in self.index().chunks if c.doc == doc and c.page == page]
+    def page(self, doc: str, page: int | None = None) -> list[Chunk]:
+        """The chunks of one page, or of a whole file without pages (notes, code)."""
+        return [c for c in self.index().chunks if c.doc == doc and c.page in {page, None}]
 
     def page_image(self, doc: str, page: int, width: int) -> bytes:
         """Render one pdf page as a jpeg, width pixels wide."""
