@@ -1,19 +1,27 @@
-FROM python:3.11-slim
+# the study app, built once
+FROM node:24-slim AS app
+WORKDIR /app
+COPY app/package.json app/package-lock.json ./
+RUN npm ci
+COPY app/ ./
+RUN npm run build
+
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-WORKDIR /app
+WORKDIR /srv
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential curl libmagic1 poppler-utils \
-    && rm -rf /var/lib/apt/lists/*
-
+# cpu build of pytorch: the embedder and reranker also run without a gpu, only slower
+RUN pip install --no-cache-dir torch==2.11.0 --index-url https://download.pytorch.org/whl/cpu
 COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY pyproject.toml README.md ./
+COPY src/ src/
+RUN pip install --no-cache-dir --no-deps .
+COPY --from=app /app/dist app/dist
 
 EXPOSE 8000
 

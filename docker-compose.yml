@@ -6,6 +6,13 @@ services:
       - "11434:11434"
     volumes:
       - ./ollama:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
   api:
     build:
@@ -18,7 +25,11 @@ services:
       - .env
     environment:
       RAG_OLLAMA_BASE_URL: http://ollama:11434
+      RAG_CORPUS_DIR: /data/courses
+      RAG_INDEX_DIR: /data/index
     ports:
       - "8000:8000"
     volumes:
-      - ./:/app
+      - ./data/courses:/data/courses:ro
+      - ./storage/index:/data/index
+      - ./storage/huggingface:/root/.cache/huggingface
