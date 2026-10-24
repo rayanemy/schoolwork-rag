@@ -1,0 +1,8 @@
+{
+ "chunks": 5432,
+ "questions": 102,
+ "share of the exact 40 nearest found": 0.9941176470588236,
+ "questions with all 40 found": 88,
+ "median query ms, chroma": 1.3843499909853563,
+ "median query ms, exact numpy": 0.8941999840317294
+}
