@@ -27,11 +27,12 @@ from schoolwork_rag.retrieval.keyword import KeywordIndex
 
 # reciprocal rank fusion constant: 60 is the value from the original paper (Cormack et al., 2009)
 RRF_K = 60
-# a wide search beam makes chroma's approximate (hnsw) search return the exact nearest chunks
+# with this search beam, chroma's approximate (hnsw) search returned the exact 40 nearest chunks
+# on every benchmark question, in 2 ms (eval/check_store.py)
 HNSW: CreateHNSWConfiguration = {
     "space": "cosine",
     "ef_construction": 200,
-    "ef_search": 200,
+    "ef_search": 800,
     "max_neighbors": 32,
 }
 UPSERT_BATCH = 1000
@@ -196,10 +197,12 @@ class HybridIndex:
         rerank: bool = True,
         candidates: int = 40,
         where: dict[str, str] | None = None,
+        pool: str = "union",
     ) -> list[tuple[Chunk, float]]:
         """The k best chunks for the query, among those whose metadata matches where.
 
         mode is "dense", "keyword" or "hybrid"; rerank applies the cross-encoder to the candidates.
+        pool "union" reranks every candidate either search found; "fused" only the fused top.
         """
         where = where or {}
         allowed = [
@@ -225,11 +228,15 @@ class HybridIndex:
         for ranking in rankings:
             for rank, index in enumerate(ranking):
                 fused[index] = fused.get(index, 0.0) + 1 / (RRF_K + rank + 1)
-        ordered = sorted(fused, key=fused.__getitem__, reverse=True)[:candidates]
-        if rerank and self.reranker is not None and ordered:
+        ordered = sorted(fused, key=fused.__getitem__, reverse=True)
+        reranker = self.reranker if rerank and ordered else None
+        # fusion alone can push good embedding results out of the top: the reranker reads them all
+        if reranker is None or pool != "union":
+            ordered = ordered[:candidates]
+        if reranker is not None:
             texts = [self.chunks[i].searchable() for i in ordered]
             scored = sorted(
-                zip(ordered, self.reranker.scores(query, texts), strict=True), key=lambda x: -x[1]
+                zip(ordered, reranker.scores(query, texts), strict=True), key=lambda x: -x[1]
             )
             return [(self.chunks[i], score) for i, score in scored[:k]]
         return [(self.chunks[i], fused[i]) for i in ordered[:k]]
@@ -246,9 +253,14 @@ def open_collection(folder: Path | None) -> Collection:
     else:
         client = chromadb.PersistentClient(path=str(folder / "chroma"), settings=settings)
         name = "chunks"
-    return client.get_or_create_collection(
+    collection = client.get_or_create_collection(
         name, configuration={"hnsw": HNSW}, embedding_function=None
     )
+    # an existing collection keeps the settings it was created with: update its search beam
+    stored = (collection.configuration_json.get("hnsw") or {}).get("ef_search")
+    if stored != HNSW["ef_search"]:
+        collection.modify(configuration={"hnsw": {"ef_search": HNSW["ef_search"]}})
+    return collection
 
 
 def stored_metadata(chunk: Chunk) -> dict[str, str | int]:

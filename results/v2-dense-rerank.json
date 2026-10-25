@@ -1,0 +1,30 @@
+{
+ "system": "v2-dense-rerank",
+ "date": "2026-12-25",
+ "questions": {
+  "answerable": 82,
+  "unanswerable": 20
+ },
+ "index": {
+  "files": 143,
+  "duplicates_dropped": 5,
+  "pages": 4424,
+  "pages_read_by_vision": 494,
+  "chunks": 5432,
+  "chunks_embedded": 5430,
+  "embedder": "BAAI/bge-m3",
+  "reading_minutes": 50.985887233333294,
+  "minutes": 52.34230212333302,
+  "failed": []
+ },
+ "retrieval": {
+  "recall@1": 0.6463414634146342,
+  "recall@5": 0.8414634146341463,
+  "mrr@5": 0.7317073170731707,
+  "recall@5 by group": {
+   "past exams": 0.5333333333333333,
+   "course, text pages": 0.92,
+   "course, scanned pages": 0.8823529411764706
+  }
+ }
+}

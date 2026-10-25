@@ -55,6 +55,7 @@ class Hybrid:
         mode: str,
         rerank: bool,
         use_vision: bool = True,
+        pool: str = "union",
         embedder: str = "BAAI/bge-m3",
         index_name: str = "v2",
         chat_model: str = "qwen3:8b",
@@ -63,6 +64,7 @@ class Hybrid:
         self.mode = mode
         self.rerank = rerank
         self.use_vision = use_vision
+        self.pool = pool
         self.index_name = index_name
         self.folder = INDEXES / index_name
         self.settings = Settings(
@@ -101,6 +103,7 @@ class Hybrid:
             mode=self.mode,
             rerank=self.rerank,
             where=None if self.use_vision else {"source": "text"},
+            pool=self.pool,
         )
         return [(chunk.doc, chunk.page) for chunk, _ in found]
 
@@ -138,6 +141,8 @@ SYSTEMS: dict[str, Callable[[Path], Hybrid]] = {
     "v2-dense": lambda corpus: Hybrid(corpus, "dense", rerank=False),
     "v2-dense-no-vision": lambda corpus: Hybrid(corpus, "dense", rerank=False, use_vision=False),
     "v2-hybrid": lambda corpus: Hybrid(corpus, "hybrid", rerank=False),
+    "v2-dense-rerank": lambda corpus: Hybrid(corpus, "dense", rerank=True),
+    "v2-rerank-fused": lambda corpus: Hybrid(corpus, "hybrid", rerank=True, pool="fused"),
     "v2-rerank": lambda corpus: Hybrid(corpus, "hybrid", rerank=True),
     # the embedder fine-tuned on the course with training/finetune.py, in its own index
     "v2-finetuned-dense": lambda corpus: Hybrid(
