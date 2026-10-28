@@ -1,0 +1,18 @@
+# private course material, indexes and models never enter the build context
+eval/data/
+data/courses/
+storage/
+models/
+ollama/
+interview.md
+SPEC_*.md
+# rebuilt inside the image
+app/node_modules/
+app/dist/
+.git/
+.venv/
+**/__pycache__/
+*.egg-info/
+test-artifacts/
+.tmp/
+pytest-cache-files-*/
