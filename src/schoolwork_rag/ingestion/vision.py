@@ -26,6 +26,7 @@ class VisionReader:
         self._client = httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout)
         self._cache_path = cache_path
         self._cache: dict[str, str] = {}
+        self._used_model = False
         if cache_path.exists():
             for line in cache_path.open(encoding="utf-8"):
                 entry = json.loads(line)
@@ -43,6 +44,7 @@ class VisionReader:
         return self._cache[key]
 
     def _read(self, image: bytes) -> str:
+        self._used_model = True
         response = self._client.post(
             "/api/chat",
             json={
@@ -62,3 +64,10 @@ class VisionReader:
         )
         response.raise_for_status()
         return str(response.json()["message"]["content"]).strip()
+
+    def release(self) -> None:
+        """Unload the model from the gpu to leave room for the embedder, if it was loaded at all:
+        the same call on an unloaded model would load it first."""
+        if self._used_model:
+            payload = {"model": self._model, "messages": [], "keep_alive": 0}
+            self._client.post("/api/chat", json=payload)

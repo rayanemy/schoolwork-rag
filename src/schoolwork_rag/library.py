@@ -58,6 +58,7 @@ def build_index(
         settings.vision_model, settings.ollama_base_url, settings.index_dir / "vision.jsonl"
     )
     pages, copies = read_corpus(settings.corpus_dir, read_image=reader, skip=skip)
+    reader.release()
     read_minutes = (time.perf_counter() - started) / 60
     chunks = make_chunks(pages)
     embedder = Embedder(settings.embedding_model)
