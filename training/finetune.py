@@ -1,10 +1,12 @@
 """Fine-tune the bge-m3 embedder on the course's question and passage pairs, with LoRA.
 
     python training/finetune.py
+    python training/finetune.py --hard-negatives --epochs 1 --learning-rate 1e-4
 
 LoRA trains small low-rank matrices beside the frozen attention weights (about 1% of the
 parameters), so a 568M-parameter model trains on an 8 GB laptop gpu. The cached loss splits each
 batch of 64 pairs into small pieces, so every question still sees 63 other passages as negatives.
+With --hard-negatives, each question also sees the wrong passage the base model ranks highest.
 The adapter is merged into the model and saved to models/, which eval/run.py can then use.
 """
 
@@ -15,6 +17,7 @@ import json
 import random
 from pathlib import Path
 
+import numpy as np
 from datasets import Dataset
 from peft import LoraConfig, PeftModel, TaskType, get_peft_model
 from sentence_transformers import (
@@ -46,12 +49,33 @@ def retrieval_evaluator(pairs: list[dict]) -> InformationRetrievalEvaluator:
     )
 
 
+def hard_negatives(
+    model: SentenceTransformer, pairs: list[dict], too_close: float = 0.9
+) -> list[str]:
+    """For each question, the passage the base model ranks highest after its own, skipping
+    passages nearly identical to it (the same slide in another pdf is not a wrong answer)."""
+    passages = [pair["passage"] for pair in pairs]
+    options = {"batch_size": 32, "normalize_embeddings": True, "show_progress_bar": False}
+    passage_vectors = model.encode(passages, **options)
+    question_vectors = model.encode([pair["question"] for pair in pairs], **options)
+    negatives = []
+    for own, scores in enumerate(question_vectors @ passage_vectors.T):
+        for other in np.argsort(-scores):
+            if other != own and passage_vectors[own] @ passage_vectors[other] < too_close:
+                negatives.append(passages[other])
+                break
+    return negatives
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", default="BAAI/bge-m3")
     parser.add_argument("--epochs", type=int, default=2)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--rank", type=int, default=16)
+    parser.add_argument("--learning-rate", type=float, default=2e-4)
+    parser.add_argument("--hard-negatives", action="store_true")
+    parser.add_argument("--output", type=Path, default=OUTPUT)
     args = parser.parse_args()
 
     pairs = [json.loads(line) for line in PAIRS.open(encoding="utf-8")]
@@ -60,6 +84,10 @@ def main() -> None:
 
     model = SentenceTransformer(args.base, model_kwargs={"torch_dtype": "bfloat16"})
     model.max_seq_length = 384
+    rows = [{"anchor": p["question"], "positive": p["passage"]} for p in train]
+    if args.hard_negatives:
+        for row, negative in zip(rows, hard_negatives(model, train), strict=True):
+            row["negative"] = negative
     transformer = model[0]
     lora = LoraConfig(
         task_type=TaskType.FEATURE_EXTRACTION,
@@ -77,7 +105,7 @@ def main() -> None:
         output_dir=str(ROOT / "models" / "checkpoints"),
         num_train_epochs=args.epochs,
         per_device_train_batch_size=args.batch_size,
-        learning_rate=2e-4,
+        learning_rate=args.learning_rate,
         warmup_steps=0.1,
         bf16=True,
         # two questions about the same chunk in a batch would count each other's passage as wrong
@@ -87,9 +115,7 @@ def main() -> None:
         logging_steps=20,
         report_to="none",
     )
-    dataset = Dataset.from_list(
-        [{"anchor": p["question"], "positive": p["passage"]} for p in train]
-    )
+    dataset = Dataset.from_list(rows)
     trainer = SentenceTransformerTrainer(
         model=model,
         args=training_args,
@@ -103,8 +129,8 @@ def main() -> None:
     # folding the adapter into the weights gives a plain model, as fast as the original
     peft_model: PeftModel = transformer.model
     transformer.model = peft_model.merge_and_unload()
-    model.save(str(OUTPUT))
-    print("saved to", OUTPUT)
+    model.save(str(args.output))
+    print("saved to", args.output)
 
 
 if __name__ == "__main__":

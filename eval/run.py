@@ -38,6 +38,7 @@ INDEXES = HERE / "data" / "indexes"
 RESULTS = HERE.parent / "results"
 K = 5
 FINETUNED = str(HERE.parent / "models" / "bge-m3-courses")
+FINETUNED_HARD_NEGATIVES = str(HERE.parent / "models" / "bge-m3-courses-hn")
 
 PageRef = tuple[str, int | None]
 
@@ -150,6 +151,13 @@ SYSTEMS: dict[str, Callable[[Path], Hybrid]] = {
     ),
     "v2-finetuned": lambda corpus: Hybrid(
         corpus, "hybrid", rerank=True, embedder=FINETUNED, index_name="v2-finetuned"
+    ),
+    # the same, trained with hard negatives (training/finetune.py --hard-negatives)
+    "v2-finetuned-hn-dense": lambda corpus: Hybrid(
+        corpus, "dense", rerank=False, embedder=FINETUNED_HARD_NEGATIVES, index_name="v2-ft-hn"
+    ),
+    "v2-finetuned-hn": lambda corpus: Hybrid(
+        corpus, "hybrid", rerank=True, embedder=FINETUNED_HARD_NEGATIVES, index_name="v2-ft-hn"
     ),
     # the full assistant, with three local chat models that fit an 8 GB gpu
     "v2-qwen3": lambda corpus: Hybrid(corpus, "hybrid", rerank=True, chat_model="qwen3:8b"),
