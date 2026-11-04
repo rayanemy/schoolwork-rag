@@ -58,7 +58,7 @@ class Judge:
             "type": "object",
             "properties": {
                 "verdict": {"type": "string", "enum": labels},
-                "reason": {"type": "string"},
+                "reason": {"type": "string", "maxLength": 300},
             },
             "required": ["verdict", "reason"],
         }
@@ -73,7 +73,8 @@ class Judge:
                 "format": schema,
                 "think": False,
                 "stream": False,
-                "options": {"temperature": 0},
+                # far above any verdict, but it stops a reply that loops until the timeout
+                "options": {"temperature": 0, "num_predict": 2000},
             },
         )
         response.raise_for_status()
