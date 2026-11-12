@@ -294,11 +294,14 @@ def main() -> None:
     parser.add_argument("--system", choices=sorted(SYSTEMS), required=True)
     parser.add_argument("--judge-model", default="qwen3:8b")
     parser.add_argument("--retrieval-only", action="store_true", help="Skip answers and judging.")
+    # answers vary a little between runs even at temperature 0, so a system is measured repeatedly
+    parser.add_argument("--repeat", default="", help="Name of a repeated run, such as run2.")
     args = parser.parse_args()
 
     items = load_benchmark()
     system = SYSTEMS[args.system](args.corpus)
-    runs_path = RUNS / f"{args.system}.jsonl"
+    name = f"{args.system}-{args.repeat}" if args.repeat else args.system
+    runs_path = RUNS / f"{name}.jsonl"
     report_path = RUNS / f"{system.index_name}-index.json"
     records = load_runs(runs_path)
 
@@ -343,9 +346,9 @@ def main() -> None:
             ]
             save_runs(runs_path, records)
 
-    summary = summarize(args.system, items, records, index_report, not args.retrieval_only)
+    summary = summarize(name, items, records, index_report, not args.retrieval_only)
     RESULTS.mkdir(exist_ok=True)
-    (RESULTS / f"{args.system}.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    (RESULTS / f"{name}.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     print(json.dumps(summary, indent=1))
 
 
