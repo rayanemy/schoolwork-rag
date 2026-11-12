@@ -70,7 +70,10 @@ def build_index(
         pages_read_by_vision=sum(page.source == "vision" for page in pages),
         chunks=len(chunks),
         chunks_embedded=index.newly_embedded,
-        embedder=settings.embedding_model,
+        # a local model is named by its folder, so reports never hold a path from this machine
+        embedder=Path(settings.embedding_model).name
+        if Path(settings.embedding_model).is_absolute()
+        else settings.embedding_model,
         reading_minutes=read_minutes,
         minutes=(time.perf_counter() - started) / 60,
     )
