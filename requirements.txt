@@ -11,6 +11,7 @@ pymupdf==2.3
 sentence-transformers==6.3.0
 structlog==24.4.0
 uvicorn[standard]==0.34.0
+matplotlib==3.10.9
 mypy==1.14.1
 pytest==8.3.4
 pytest-asyncio==0.25.2
