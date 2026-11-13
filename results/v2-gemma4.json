@@ -1,0 +1,46 @@
+{
+ "system": "v2-gemma4",
+ "date": "2026-12-25",
+ "questions": {
+  "answerable": 82,
+  "unanswerable": 20
+ },
+ "index": {
+  "files": 143,
+  "duplicates_dropped": 5,
+  "pages": 4424,
+  "pages_read_by_vision": 494,
+  "chunks": 5432,
+  "chunks_embedded": 5430,
+  "embedder": "BAAI/bge-m3",
+  "reading_minutes": 50.985887233333294,
+  "minutes": 52.34230212333302,
+  "failed": []
+ },
+ "retrieval": {
+  "recall@1": 0.6585365853658537,
+  "recall@5": 0.8658536585365854,
+  "mrr@5": 0.7449186991869918,
+  "recall@5 by group": {
+   "past exams": 0.6,
+   "course, text pages": 0.94,
+   "course, scanned pages": 0.8823529411764706
+  }
+ },
+ "answers": {
+  "accuracy": 0.5,
+  "accuracy by group": {
+   "past exams": 0.26666666666666666,
+   "course, text pages": 0.62,
+   "course, scanned pages": 0.35294117647058826
+  },
+  "cites a reference page": 0.5853658536585366,
+  "citations checked": 154,
+  "citations supported": 0.9935064935064936,
+  "declined when not covered": 1.0
+ },
+ "latency": {
+  "median_seconds": 27.491030750010395,
+  "p95_seconds": 31.34026110000559
+ }
+}

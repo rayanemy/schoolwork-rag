@@ -1,0 +1,46 @@
+{
+ "system": "v2-finetuned-hn",
+ "date": "2026-12-25",
+ "questions": {
+  "answerable": 82,
+  "unanswerable": 20
+ },
+ "index": {
+  "files": 143,
+  "duplicates_dropped": 5,
+  "pages": 4424,
+  "pages_read_by_vision": 494,
+  "chunks": 5432,
+  "chunks_embedded": 5430,
+  "embedder": "bge-m3-courses-hn",
+  "reading_minutes": 0.6249500283331144,
+  "minutes": 1.9723753049998778,
+  "failed": []
+ },
+ "retrieval": {
+  "recall@1": 0.6707317073170732,
+  "recall@5": 0.8658536585365854,
+  "mrr@5": 0.7510162601626016,
+  "recall@5 by group": {
+   "past exams": 0.6,
+   "course, text pages": 0.94,
+   "course, scanned pages": 0.8823529411764706
+  }
+ },
+ "answers": {
+  "accuracy": 0.7804878048780488,
+  "accuracy by group": {
+   "past exams": 0.4666666666666667,
+   "course, text pages": 0.92,
+   "course, scanned pages": 0.6470588235294118
+  },
+  "cites a reference page": 0.7682926829268293,
+  "citations checked": 136,
+  "citations supported": 0.8970588235294118,
+  "declined when not covered": 0.9
+ },
+ "latency": {
+  "median_seconds": 5.601382900000317,
+  "p95_seconds": 10.791825899970718
+ }
+}
