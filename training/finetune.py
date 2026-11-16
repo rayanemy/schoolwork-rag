@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import random
 from pathlib import Path
 
 import numpy as np
@@ -30,20 +29,21 @@ from sentence_transformers.sentence_transformer.losses import CachedMultipleNega
 from sentence_transformers.training_args import BatchSamplers
 
 ROOT = Path(__file__).resolve().parents[1]
-PAIRS = ROOT / "eval" / "data" / "training_pairs.jsonl"
+PAIRS = ROOT / "eval" / "data" / "pairs.jsonl"
 OUTPUT = ROOT / "models" / "bge-m3-courses"
 
 
-def retrieval_evaluator(pairs: list[dict]) -> InformationRetrievalEvaluator:
-    """Each validation question must find its own passage among all validation passages."""
+def retrieval_evaluator(pairs: list[dict], name: str) -> InformationRetrievalEvaluator:
+    """Each question must find its own page among the pages of all the questions given."""
     queries = {str(i): pair["question"] for i, pair in enumerate(pairs)}
-    passages = {str(i): pair["passage"] for i, pair in enumerate(pairs)}
-    relevant = {str(i): {str(i)} for i in range(len(pairs))}
+    # several questions can come from one page, which must then count once among the passages
+    passages = {pair["chunk_id"]: pair["passage"] for pair in pairs}
+    relevant = {str(i): {pair["chunk_id"]} for i, pair in enumerate(pairs)}
     return InformationRetrievalEvaluator(
         queries,
         passages,
         relevant,
-        name="validation",
+        name=name,
         accuracy_at_k=[1, 5],
         show_progress_bar=False,
     )
@@ -79,8 +79,8 @@ def main() -> None:
     args = parser.parse_args()
 
     pairs = [json.loads(line) for line in PAIRS.open(encoding="utf-8")]
-    random.Random(0).shuffle(pairs)
-    validation, train = pairs[:300], pairs[300:]
+    train = [pair for pair in pairs if pair["split"] == "train"]
+    validation = [pair for pair in pairs if pair["split"] == "validation"]
 
     model = SentenceTransformer(args.base, model_kwargs={"torch_dtype": "bfloat16"})
     model.max_seq_length = 384
@@ -98,8 +98,17 @@ def main() -> None:
     )
     transformer.model = get_peft_model(transformer.model, lora)
     transformer.model.print_trainable_parameters()
-    evaluator = retrieval_evaluator(validation)
-    print("before:", {k: round(v, 4) for k, v in evaluator(model).items() if "accuracy" in k})
+    evaluators = [retrieval_evaluator(validation, "validation")]
+
+    def scores() -> dict[str, float]:
+        return {
+            key: round(value, 4)
+            for evaluator in evaluators
+            for key, value in evaluator(model).items()
+            if "accuracy" in key
+        }
+
+    print("before:", scores())
 
     training_args = SentenceTransformerTrainingArguments(
         output_dir=str(ROOT / "models" / "checkpoints"),
@@ -110,7 +119,6 @@ def main() -> None:
         bf16=True,
         # two questions about the same chunk in a batch would count each other's passage as wrong
         batch_sampler=BatchSamplers.NO_DUPLICATES,
-        eval_strategy="epoch",
         save_strategy="no",
         logging_steps=20,
         report_to="none",
@@ -121,10 +129,9 @@ def main() -> None:
         args=training_args,
         train_dataset=dataset,
         loss=CachedMultipleNegativesRankingLoss(model, mini_batch_size=8),
-        evaluator=evaluator,
     )
     trainer.train()
-    print("after:", {k: round(v, 4) for k, v in evaluator(model).items() if "accuracy" in k})
+    print("after:", scores())
 
     # folding the adapter into the weights gives a plain model, as fast as the original
     peft_model: PeftModel = transformer.model
