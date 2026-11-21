@@ -1,12 +1,15 @@
 """Fine-tune the bge-m3 embedder on the course's question and passage pairs, with LoRA.
 
     python training/finetune.py
+    python training/finetune.py --leave-out AO --output models/bge-m3-no-ao
     python training/finetune.py --hard-negatives --epochs 1 --learning-rate 1e-4
 
 LoRA trains small low-rank matrices beside the frozen attention weights (about 1% of the
 parameters), so a 568M-parameter model trains on an 8 GB laptop gpu. The cached loss splits each
 batch of 64 pairs into small pieces, so every question still sees 63 other passages as negatives.
 With --hard-negatives, each question also sees the wrong passage the base model ranks highest.
+With --leave-out, the left-out courses are kept out of training, and a second evaluation scores
+questions about them, to tell whether the gain carries to a course the model never saw.
 The adapter is merged into the model and saved to models/, which eval/run.py can then use.
 """
 
@@ -14,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 from pathlib import Path
 
 import numpy as np
@@ -75,12 +79,17 @@ def main() -> None:
     parser.add_argument("--rank", type=int, default=16)
     parser.add_argument("--learning-rate", type=float, default=2e-4)
     parser.add_argument("--hard-negatives", action="store_true")
+    parser.add_argument("--leave-out", nargs="*", default=[], help="Courses to train without.")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     args = parser.parse_args()
 
+    leave_out = set(args.leave_out)
     pairs = [json.loads(line) for line in PAIRS.open(encoding="utf-8")]
-    train = [pair for pair in pairs if pair["split"] == "train"]
-    validation = [pair for pair in pairs if pair["split"] == "validation"]
+    kept = [pair for pair in pairs if pair["course"] not in leave_out]
+    train = [pair for pair in kept if pair["split"] == "train"]
+    validation = [pair for pair in kept if pair["split"] == "validation"]
+    left_out = [pair for pair in pairs if pair["course"] in leave_out]
+    left_out = random.Random(0).sample(left_out, min(400, len(left_out)))
 
     model = SentenceTransformer(args.base, model_kwargs={"torch_dtype": "bfloat16"})
     model.max_seq_length = 384
@@ -99,6 +108,8 @@ def main() -> None:
     transformer.model = get_peft_model(transformer.model, lora)
     transformer.model.print_trainable_parameters()
     evaluators = [retrieval_evaluator(validation, "validation")]
+    if left_out:
+        evaluators.append(retrieval_evaluator(left_out, "left-out"))
 
     def scores() -> dict[str, float]:
         return {
