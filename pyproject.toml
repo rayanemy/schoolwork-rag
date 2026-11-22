@@ -37,7 +37,7 @@ dev = [
   "pytest-cov==6.0.0",
   "ruff==0.8.4",
 ]
-# fine-tuning the embedder (training/finetune.py)
+# fine-tuning the embedder and the reranker (training/)
 train = [
   "accelerate==1.16.0",
   "datasets==5.2.0",
