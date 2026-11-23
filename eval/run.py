@@ -37,8 +37,13 @@ RUNS = HERE / "data" / "runs"
 INDEXES = HERE / "data" / "indexes"
 RESULTS = HERE.parent / "results"
 K = 5
-FINETUNED = str(HERE.parent / "models" / "bge-m3-courses")
-FINETUNED_HARD_NEGATIVES = str(HERE.parent / "models" / "bge-m3-courses-hn")
+MODELS = HERE.parent / "models"
+FINETUNED = str(MODELS / "bge-m3-courses")
+FINETUNED_HARD_NEGATIVES = str(MODELS / "bge-m3-courses-hn")
+# trained on generic and exam-style questions about every course, or about every course but AO
+EXAM_EMBEDDER, EXAM_RERANKER = str(MODELS / "bge-m3-exam"), str(MODELS / "reranker-exam")
+NO_AO_EMBEDDER, NO_AO_RERANKER = str(MODELS / "bge-m3-no-ao"), str(MODELS / "reranker-no-ao")
+BASE_RERANKER = "BAAI/bge-reranker-v2-m3"
 
 PageRef = tuple[str, int | None]
 
@@ -46,8 +51,8 @@ PageRef = tuple[str, int | None]
 class Hybrid:
     """The new search: pages read with PyMuPDF and a vision model, then hybrid search over them.
 
-    Variants sharing an embedding model share one index; mode, rerank and use_vision only change
-    how it is searched.
+    Variants sharing an embedding model share one index; mode, rerank, use_vision and the
+    reranker only change how it is searched.
     """
 
     def __init__(
@@ -60,6 +65,7 @@ class Hybrid:
         embedder: str = "BAAI/bge-m3",
         index_name: str = "v2",
         chat_model: str = "qwen3:8b",
+        reranker: str = BASE_RERANKER,
     ) -> None:
         self.corpus = corpus
         self.mode = mode
@@ -68,6 +74,7 @@ class Hybrid:
         self.pool = pool
         self.index_name = index_name
         self.folder = INDEXES / index_name
+        self.reranker = reranker
         self.settings = Settings(
             corpus_dir=corpus,
             index_dir=INDEXES,
@@ -94,7 +101,7 @@ class Hybrid:
         if self._index is None:
             self._index = HybridIndex.load(self.folder, self.embedder().embed_query)
             if self.rerank:
-                self._index.reranker = Reranker()
+                self._index.reranker = Reranker(self.reranker)
         return self._index
 
     def retrieve(self, question: str, k: int) -> list[PageRef]:
@@ -158,6 +165,36 @@ SYSTEMS: dict[str, Callable[[Path], Hybrid]] = {
     ),
     "v2-finetuned-hn": lambda corpus: Hybrid(
         corpus, "hybrid", rerank=True, embedder=FINETUNED_HARD_NEGATIVES, index_name="v2-ft-hn"
+    ),
+    # both models fine-tuned on exam-style questions too (training/prepare_pairs.py), each on
+    # its own and together; the no-ao pair never saw AO, to test the gain on an unseen course
+    "v2-exam-ft-dense": lambda corpus: Hybrid(
+        corpus, "dense", rerank=False, embedder=EXAM_EMBEDDER, index_name="v2-exam-ft"
+    ),
+    "v2-exam-ft-embedder": lambda corpus: Hybrid(
+        corpus, "hybrid", rerank=True, embedder=EXAM_EMBEDDER, index_name="v2-exam-ft"
+    ),
+    "v2-exam-ft-reranker": lambda corpus: Hybrid(
+        corpus, "hybrid", rerank=True, reranker=EXAM_RERANKER
+    ),
+    "v2-exam-ft": lambda corpus: Hybrid(
+        corpus,
+        "hybrid",
+        rerank=True,
+        embedder=EXAM_EMBEDDER,
+        index_name="v2-exam-ft",
+        reranker=EXAM_RERANKER,
+    ),
+    "v2-no-ao-ft-dense": lambda corpus: Hybrid(
+        corpus, "dense", rerank=False, embedder=NO_AO_EMBEDDER, index_name="v2-no-ao-ft"
+    ),
+    "v2-no-ao-ft": lambda corpus: Hybrid(
+        corpus,
+        "hybrid",
+        rerank=True,
+        embedder=NO_AO_EMBEDDER,
+        index_name="v2-no-ao-ft",
+        reranker=NO_AO_RERANKER,
     ),
     # the full assistant, with three local chat models that fit an 8 GB gpu
     "v2-qwen3": lambda corpus: Hybrid(corpus, "hybrid", rerank=True, chat_model="qwen3:8b"),
@@ -247,6 +284,8 @@ def summarize(
         ],
         "course, scanned pages": [i for i in answerable if i["modality"] == "scan"],
     }
+    courses = sorted({i["cls"] for i in answerable})
+    by_course = {course: [i for i in answerable if i["cls"] == course] for course in courses}
     mrr = statistics.mean(
         1 / records[i["id"]]["first_hit"] if records[i["id"]]["first_hit"] else 0
         for i in answerable
@@ -261,6 +300,8 @@ def summarize(
             f"recall@{K}": recall(answerable, K),
             f"mrr@{K}": mrr,
             f"recall@{K} by group": {name: recall(group, K) for name, group in groups.items()},
+            f"recall@{K} by course": {name: recall(group, K) for name, group in by_course.items()},
+            "recall@1 by course": {name: recall(group, 1) for name, group in by_course.items()},
         },
     }
     if not with_answers:
@@ -271,6 +312,7 @@ def summarize(
         "answers": {
             "accuracy": accuracy(answerable),
             "accuracy by group": {name: accuracy(group) for name, group in groups.items()},
+            "accuracy by course": {name: accuracy(group) for name, group in by_course.items()},
             # a lower bound: an answer can also cite a page the benchmark didn't list
             "cites a reference page": sum(map(cites_reference, answerable)) / len(answerable),
             **citation_support(records.values()),
