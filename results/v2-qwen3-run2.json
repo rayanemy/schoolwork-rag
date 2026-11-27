@@ -25,6 +25,28 @@
    "past exams": 0.6,
    "course, text pages": 0.94,
    "course, scanned pages": 0.8823529411764706
+  },
+  "recall@5 by course": {
+   "AC": 0.8,
+   "AO": 0.7142857142857143,
+   "CPP1": 1.0,
+   "CPP2": 0.9,
+   "MDD": 1.0,
+   "MP": 1.0,
+   "RU": 0.75,
+   "SGBD": 0.9,
+   "TSI": 1.0
+  },
+  "recall@1 by course": {
+   "AC": 0.8,
+   "AO": 0.47619047619047616,
+   "CPP1": 1.0,
+   "CPP2": 0.8,
+   "MDD": 0.7777777777777778,
+   "MP": 0.8,
+   "RU": 0.375,
+   "SGBD": 0.7,
+   "TSI": 0.7
   }
  },
  "answers": {
@@ -33,6 +55,17 @@
    "past exams": 0.4666666666666667,
    "course, text pages": 0.92,
    "course, scanned pages": 0.6470588235294118
+  },
+  "accuracy by course": {
+   "AC": 0.8,
+   "AO": 0.6190476190476191,
+   "CPP1": 1.0,
+   "CPP2": 0.7,
+   "MDD": 0.8888888888888888,
+   "MP": 0.8,
+   "RU": 0.625,
+   "SGBD": 1.0,
+   "TSI": 0.9
   },
   "cites a reference page": 0.7560975609756098,
   "citations checked": 138,
