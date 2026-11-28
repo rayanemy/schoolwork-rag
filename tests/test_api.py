@@ -15,14 +15,18 @@ DOC = "IE AO/AO2-processeur.pdf"
 
 
 class FakeChat:
+    def __init__(self) -> None:
+        self.reasoning: list[bool] = []
+
     def check_health(self) -> bool:
         return True
 
-    def stream(self, system: str, user: str) -> Iterator[str]:
+    def stream(self, system: str, user: str, reasoning: bool = False) -> Iterator[str]:
+        self.reasoning.append(reasoning)
         yield "Le PC contient l'adresse de la prochaine instruction [1]."
 
 
-def make_app(tmp_path: Path) -> httpx.AsyncClient:
+def make_app(tmp_path: Path, chat: FakeChat | None = None) -> httpx.AsyncClient:
     corpus = tmp_path / "courses"
     (corpus / "IE AO").mkdir(parents=True)
     document = pymupdf.open()
@@ -41,7 +45,8 @@ def make_app(tmp_path: Path) -> httpx.AsyncClient:
     vectors = np.ones((1, 2), dtype=np.float32)
     index = HybridIndex.from_vectors(chunks, vectors, lambda query: [1.0, 1.0])
     settings = Settings(env="test", corpus_dir=corpus, index_dir=tmp_path / "index")
-    app = create_app(settings, FakeChat(), Library(settings, index=index, chat=FakeChat()))
+    library = Library(settings, index=index, chat=chat or FakeChat())
+    app = create_app(settings, FakeChat(), library)
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
 
@@ -72,6 +77,16 @@ async def test_ask_returns_the_cited_pages(tmp_path: Path) -> None:
     assert response.status_code == 200
     assert payload["cited"] == [1] and not payload["declined"]
     assert payload["sources"][0]["document"] == DOC
+
+
+@pytest.mark.asyncio
+async def test_reasoning_is_asked_for_per_question(tmp_path: Path) -> None:
+    chat = FakeChat()
+    async with make_app(tmp_path, chat) as client:
+        await client.post("/api/ask", json={"question": "Que contient le PC ?"})
+        await client.post("/api/ask", json={"question": "Que contient le PC ?", "reasoning": True})
+
+    assert chat.reasoning == [False, True]
 
 
 @pytest.mark.asyncio

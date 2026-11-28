@@ -23,9 +23,11 @@ class FakeChat:
     def __init__(self, reply: str) -> None:
         self.reply = reply
         self.prompts: list[str] = []
+        self.reasoning: list[bool] = []
 
-    def stream(self, system: str, user: str) -> Iterator[str]:
+    def stream(self, system: str, user: str, reasoning: bool = False) -> Iterator[str]:
         self.prompts.append(user)
+        self.reasoning.append(reasoning)
         # in two pieces, as a model would stream it
         yield self.reply[:5]
         yield self.reply[5:]
@@ -100,3 +102,14 @@ def test_stream_sends_sources_then_tokens_then_the_checked_answer() -> None:
     assert isinstance(done, GroundedAnswer)
     assert done.answer == "Le PC contient l'adresse [1]." and done.cited == [1]
     assert set(done.timings) == {"retrieve", "first_token", "answer"}
+
+
+def test_reasoning_reaches_the_model_only_when_asked() -> None:
+    chat = FakeChat("Le PC contient l'adresse de la prochaine instruction [1].")
+    agent = GroundedAgent(index(), chat, k=2)
+
+    agent.run("Que contient le registre PC ?")
+    agent.run("Que contient le registre PC ?", reasoning=True)
+    list(agent.stream("Que contient le registre PC ?", reasoning=True))
+
+    assert chat.reasoning == [False, True, True]

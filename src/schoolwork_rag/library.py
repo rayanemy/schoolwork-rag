@@ -140,8 +140,10 @@ class Library:
             self._agent = GroundedAgent(self.index(), chat, k=self._settings.answer_top_k)
         return self._agent
 
-    def ask(self, question: str, course: str | None = None) -> GroundedAnswer:
-        return self.agent().run(question, course=course)
+    def ask(
+        self, question: str, course: str | None = None, reasoning: bool = False
+    ) -> GroundedAnswer:
+        return self.agent().run(question, course=course, reasoning=reasoning)
 
     def radar(self, course: str, per_exam_page: int = 3, top: int = 12) -> list[RadarPage]:
         """The course pages that past exams draw on most: each exam page votes for its closest

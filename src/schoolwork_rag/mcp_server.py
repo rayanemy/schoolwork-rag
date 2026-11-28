@@ -58,12 +58,15 @@ def read_page(document: str, page: int | None = None) -> str:
 
 
 @server.tool()
-def ask_courses(question: str, course: str | None = None) -> dict[str, object]:
+def ask_courses(
+    question: str, course: str | None = None, reasoning: bool = False
+) -> dict[str, object]:
     """Answer with the local model from the course pages only, citing them, or decline.
 
-    Use it to check what the course itself says; search_courses gives the raw pages.
+    Use it to check what the course itself says; search_courses gives the raw pages. Set
+    reasoning for exam questions that need a computation or several steps: slower, more careful.
     """
-    result = library.ask(question, course)
+    result = library.ask(question, course, reasoning)
     return {
         "answer": result.answer,
         "declined": result.declined,

@@ -25,6 +25,7 @@ export default function App() {
   const [selected, setSelected] = useState(1);
   const [opened, setOpened] = useState<RadarPage | null>(null);
   const [loading, setLoading] = useState(false);
+  const [reasoning, setReasoning] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -41,7 +42,7 @@ export default function App() {
     setSources([]);
     setDraft("");
     try {
-      await askStream(question.trim(), course, {
+      await askStream(question.trim(), course, reasoning, {
         onSources: (found) => {
           setSources(found);
           setSelected(1);
@@ -90,13 +91,25 @@ export default function App() {
               }
               rows={3}
             />
-            <button disabled={loading || !question.trim()}>
-              {loading ? "Recherche…" : "Demander"}
-            </button>
+            <div className="ask-actions">
+              <label title="Plus lent : pour les questions d'examen avec un calcul ou plusieurs étapes">
+                <input
+                  type="checkbox"
+                  checked={reasoning}
+                  onChange={(e) => setReasoning(e.target.checked)}
+                />
+                Raisonner d'abord
+              </label>
+              <button disabled={loading || !question.trim()}>
+                {loading ? "Recherche…" : "Demander"}
+              </button>
+            </div>
           </form>
           {error && <p className="error">{error}</p>}
           {answer && <AnswerCard answer={answer} selected={selected} onCite={setSelected} />}
-          {!answer && loading && <Draft text={draft} found={sources.length} />}
+          {!answer && loading && (
+            <Draft text={draft} found={sources.length} reasoning={reasoning} />
+          )}
           {answer && !answer.declined && (
             <SourceList answer={answer} selected={selected} onSelect={setSelected} />
           )}
@@ -126,10 +139,11 @@ function Placeholder() {
   );
 }
 
-function Draft({ text, found }: { text: string; found: number }) {
+function Draft({ text, found, reasoning }: { text: string; found: number; reasoning: boolean }) {
+  const step = reasoning ? "réflexion" : "rédaction";
   return (
     <article className="answer writing">
-      <p>{text || (found ? `${found} pages trouvées, rédaction…` : "Recherche dans tes cours…")}</p>
+      <p>{text || (found ? `${found} pages trouvées, ${step}…` : "Recherche dans tes cours…")}</p>
     </article>
   );
 }

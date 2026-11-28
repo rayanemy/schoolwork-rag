@@ -94,7 +94,8 @@ def to_response(result: GroundedAnswer, started: float) -> AskResponse:
 @router.post("/ask", response_model=AskResponse)
 def ask(request: Request, payload: AskRequest) -> AskResponse:
     started = perf_counter()
-    return to_response(library_of(request).ask(payload.question, payload.course), started)
+    result = library_of(request).ask(payload.question, payload.course, payload.reasoning)
+    return to_response(result, started)
 
 
 @router.post("/ask/stream")
@@ -112,7 +113,8 @@ def ask_stream(request: Request, payload: AskRequest) -> StreamingResponse:
             return f"event: {kind}\ndata: {json.dumps(body, ensure_ascii=False)}\n\n"
 
         try:
-            for update in library.agent().stream(payload.question, payload.course):
+            updates = library.agent().stream(payload.question, payload.course, payload.reasoning)
+            for update in updates:
                 match update:
                     case SourcesFound(sources):
                         yield event("sources", [hit.model_dump() for hit in to_hits(sources)])

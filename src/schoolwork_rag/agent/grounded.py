@@ -29,13 +29,14 @@ Source = tuple[Chunk, float]
 
 
 class ChatModel(Protocol):
-    def stream(self, system: str, user: str) -> Iterator[str]:
+    def stream(self, system: str, user: str, reasoning: bool = False) -> Iterator[str]:
         """Yield the model's reply to one system and user message, piece by piece."""
 
 
 class AnswerState(TypedDict):
     question: str
     course: str | None
+    reasoning: bool
     sources: list[Source]
     reply: str
     answer: str
@@ -124,11 +125,16 @@ class GroundedAgent:
         builder.add_edge("decline", END)
         self._graph = builder.compile()
 
-    def run(self, question: str, course: str | None = None) -> GroundedAnswer:
-        return self._result(cast(AnswerState, self._graph.invoke(self._start(question, course))))
+    def run(
+        self, question: str, course: str | None = None, reasoning: bool = False
+    ) -> GroundedAnswer:
+        state = self._start(question, course, reasoning)
+        return self._result(cast(AnswerState, self._graph.invoke(state)))
 
-    def stream(self, question: str, course: str | None = None) -> Iterator[StreamEvent]:
-        state = self._start(question, course)
+    def stream(
+        self, question: str, course: str | None = None, reasoning: bool = False
+    ) -> Iterator[StreamEvent]:
+        state = self._start(question, course, reasoning)
         updates = cast(
             Iterator[tuple[str, dict[str, Any]]],
             self._graph.stream(state, stream_mode=["updates", "custom"]),
@@ -144,10 +150,11 @@ class GroundedAgent:
         yield self._result(state)
 
     @staticmethod
-    def _start(question: str, course: str | None) -> AnswerState:
+    def _start(question: str, course: str | None, reasoning: bool) -> AnswerState:
         return {
             "question": question,
             "course": course,
+            "reasoning": reasoning,
             "sources": [],
             "reply": "",
             "answer": "",
@@ -182,7 +189,9 @@ class GroundedAgent:
         timings = dict(state["timings"])
         parts: list[str] = []
         user = f"Sources:\n\n{format_sources(state['sources'])}\n\nQuestion: {state['question']}"
-        for token in self._chat.stream(prompts.ANSWER_PROMPT_V2, user):
+        for token in self._chat.stream(
+            prompts.ANSWER_PROMPT_V2, user, reasoning=state["reasoning"]
+        ):
             if not parts:
                 timings["first_token"] = time.perf_counter() - started
             parts.append(token)

@@ -32,6 +32,28 @@ def test_stream_yields_each_piece_of_the_reply() -> None:
     assert requests[0]["think"] is False and requests[0]["options"]["num_predict"] == 800
 
 
+def test_reasoning_thinks_first_with_its_own_budget_and_yields_only_the_answer() -> None:
+    requests: list[dict] = []
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content))
+        lines = [
+            {"message": {"thinking": "A - B met le flag N à 1 si...", "content": ""}},
+            {"message": {"content": "N vaut 1 [1]."}},
+            {"done": True, "prompt_eval_count": 900, "eval_count": 120},
+        ]
+        return httpx.Response(200, text="\n".join(json.dumps(line) for line in lines))
+
+    client = client_answering(httpx.MockTransport(reply))
+    pieces = list(client.stream("system", "question", reasoning=True))
+
+    assert pieces == ["N vaut 1 [1]."]
+    assert requests[0]["think"] is True
+    # qwen3's thinking settings: greedy decoding can loop while it thinks
+    assert requests[0]["options"]["temperature"] == 0.6
+    assert requests[0]["options"]["num_predict"] == 800 + 3000
+
+
 def test_models_without_reasoning_get_no_think_flag() -> None:
     requests: list[dict] = []
 

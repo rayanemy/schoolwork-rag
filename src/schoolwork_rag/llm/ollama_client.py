@@ -16,7 +16,7 @@ class LLMClient(Protocol):
     def check_health(self) -> bool:
         """Return whether Ollama is reachable."""
 
-    def stream(self, system: str, user: str) -> Iterator[str]:
+    def stream(self, system: str, user: str, reasoning: bool = False) -> Iterator[str]:
         """Yield the chat model's reply as it is generated."""
 
 
@@ -38,18 +38,32 @@ class OllamaClient:
             return False
         return True
 
-    def stream(self, system: str, user: str) -> Iterator[str]:
+    def stream(self, system: str, user: str, reasoning: bool = False) -> Iterator[str]:
+        """Yield the reply as it is written. With reasoning, the model first thinks step by step,
+        with its own token budget; only the answer that follows is yielded."""
+        settings = self._settings
+        options: dict[str, Any] = {"temperature": 0, "num_predict": settings.max_answer_tokens}
+        if reasoning:
+            # qwen3's recommended sampling when thinking: greedy decoding can loop
+            options = {
+                "temperature": 0.6,
+                "top_p": 0.95,
+                "top_k": 20,
+                "num_predict": settings.max_answer_tokens + settings.max_reasoning_tokens,
+            }
         payload: dict[str, Any] = {
-            "model": self._settings.chat_model,
+            "model": settings.chat_model,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
             "stream": True,
-            "options": {"temperature": 0, "num_predict": self._settings.max_answer_tokens},
+            "options": options,
         }
-        if self._settings.chat_model.startswith("qwen3"):
-            # qwen3 reasons step by step by default, which costs seconds and changes nothing here
+        if reasoning:
+            payload["think"] = True
+        elif settings.chat_model.startswith("qwen3"):
+            # qwen3 thinks by default, which costs seconds and rarely helps on course questions
             payload["think"] = False
         try:
             with self._client.stream("POST", "/api/chat", json=payload) as response:

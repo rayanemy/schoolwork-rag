@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     ollama_timeout_seconds: float = Field(default=120.0, gt=0)
     # a cap on answer length, so a model that starts repeating itself stops in seconds
     max_answer_tokens: int = Field(default=800, gt=0)
+    # extra tokens the model may spend thinking first, in reasoning mode
+    max_reasoning_tokens: int = Field(default=3000, gt=0)
 
     corpus_dir: Path = Field(default=Path("./data/courses"))
     index_dir: Path = Field(default=Path("./storage/index"))

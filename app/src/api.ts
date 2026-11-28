@@ -54,12 +54,13 @@ export type StreamHandlers = {
 export async function askStream(
   question: string,
   course: string | null,
+  reasoning: boolean,
   handlers: StreamHandlers,
 ): Promise<void> {
   const response = await fetch("/api/ask/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, course }),
+    body: JSON.stringify({ question, course, reasoning }),
   });
   if (!response.ok || !response.body) {
     const { detail } = await response.json().catch(() => ({ detail: response.statusText }));

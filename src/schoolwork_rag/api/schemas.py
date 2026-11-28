@@ -43,6 +43,8 @@ class PageHit(BaseModel):
 class AskRequest(BaseModel):
     question: str = Field(min_length=1)
     course: str | None = None
+    # think step by step first: slower, for exam questions that need a computation or a chain
+    reasoning: bool = False
 
 
 class AskResponse(BaseModel):

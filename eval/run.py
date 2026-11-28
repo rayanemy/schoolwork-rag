@@ -52,7 +52,7 @@ class Hybrid:
     """The new search: pages read with PyMuPDF and a vision model, then hybrid search over them.
 
     Variants sharing an embedding model share one index; mode, rerank, use_vision and the
-    reranker only change how it is searched.
+    reranker only change how it is searched, and reasoning how the answer is written.
     """
 
     def __init__(
@@ -66,6 +66,7 @@ class Hybrid:
         index_name: str = "v2",
         chat_model: str = "qwen3:8b",
         reranker: str = BASE_RERANKER,
+        reasoning: bool = False,
     ) -> None:
         self.corpus = corpus
         self.mode = mode
@@ -75,6 +76,7 @@ class Hybrid:
         self.index_name = index_name
         self.folder = INDEXES / index_name
         self.reranker = reranker
+        self.reasoning = reasoning
         self.settings = Settings(
             corpus_dir=corpus,
             index_dir=INDEXES,
@@ -118,7 +120,7 @@ class Hybrid:
     def answer(self, question: str) -> dict:
         if self._agent is None:
             self._agent = GroundedAgent(self.loaded(), OllamaClient(self.settings), k=K)
-        result = self._agent.run(question)
+        result = self._agent.run(question, reasoning=self.reasoning)
         return {
             "answer": result.answer,
             "declined": result.declined,
