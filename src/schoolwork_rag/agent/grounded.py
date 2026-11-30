@@ -14,9 +14,15 @@ from typing import Any, Protocol, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import StreamWriter
+from openinference.semconv.trace import SpanAttributes
+from opentelemetry import trace
+from opentelemetry.context import Context
+from opentelemetry.trace import StatusCode
+from opentelemetry.util.types import AttributeValue
 
 from schoolwork_rag.agent import prompts
 from schoolwork_rag.retrieval.hybrid import Chunk, HybridIndex
+from schoolwork_rag.tracing import SpanKind, kind, record_pages, tracer
 
 # the lookahead tells whether another citation follows, which needs the space kept
 CITATION = re.compile(r"(\s?)\[(\d+)\](?=(\[\d+\])?)")
@@ -37,6 +43,8 @@ class AnswerState(TypedDict):
     question: str
     course: str | None
     reasoning: bool
+    # the answer's trace: langgraph may run a step in another thread, where it isn't current
+    trace: Context
     sources: list[Source]
     reply: str
     answer: str
@@ -128,33 +136,50 @@ class GroundedAgent:
     def run(
         self, question: str, course: str | None = None, reasoning: bool = False
     ) -> GroundedAnswer:
-        state = self._start(question, course, reasoning)
-        return self._result(cast(AnswerState, self._graph.invoke(state)))
+        attributes = {**kind(SpanKind.CHAIN), SpanAttributes.INPUT_VALUE: question}
+        with tracer.start_as_current_span("answer", attributes=attributes) as span:
+            state = self._start(question, course, reasoning, trace.set_span_in_context(span))
+            result = self._result(cast(AnswerState, self._graph.invoke(state)))
+            span.set_attribute(SpanAttributes.OUTPUT_VALUE, result.answer)
+            return result
 
     def stream(
         self, question: str, course: str | None = None, reasoning: bool = False
     ) -> Iterator[StreamEvent]:
-        state = self._start(question, course, reasoning)
-        updates = cast(
-            Iterator[tuple[str, dict[str, Any]]],
-            self._graph.stream(state, stream_mode=["updates", "custom"]),
-        )
-        for mode, payload in updates:
-            if mode == "custom":
-                yield Token(payload["token"])
-                continue
-            for node, update in payload.items():
-                state = cast(AnswerState, {**state, **update})
-                if node == "retrieve":
-                    yield SourcesFound(update["sources"])
-        yield self._result(state)
+        attributes = {**kind(SpanKind.CHAIN), SpanAttributes.INPUT_VALUE: question}
+        # started but not made current: a generator can be resumed in another thread
+        span = tracer.start_span("answer", attributes=attributes)
+        try:
+            state = self._start(question, course, reasoning, trace.set_span_in_context(span))
+            updates = cast(
+                Iterator[tuple[str, dict[str, Any]]],
+                self._graph.stream(state, stream_mode=["updates", "custom"]),
+            )
+            for mode, payload in updates:
+                if mode == "custom":
+                    yield Token(payload["token"])
+                    continue
+                for node, update in payload.items():
+                    state = cast(AnswerState, {**state, **update})
+                    if node == "retrieve":
+                        yield SourcesFound(update["sources"])
+            result = self._result(state)
+            span.set_attribute(SpanAttributes.OUTPUT_VALUE, result.answer)
+        except Exception as error:
+            span.record_exception(error)
+            span.set_status(StatusCode.ERROR)
+            raise
+        finally:
+            span.end()
+        yield result
 
     @staticmethod
-    def _start(question: str, course: str | None, reasoning: bool) -> AnswerState:
+    def _start(question: str, course: str | None, reasoning: bool, context: Context) -> AnswerState:
         return {
             "question": question,
             "course": course,
             "reasoning": reasoning,
+            "trace": context,
             "sources": [],
             "reply": "",
             "answer": "",
@@ -177,7 +202,12 @@ class GroundedAgent:
         started = time.perf_counter()
         course = state["course"]
         where = {"course": course} if course else None
-        sources = self._index.search(state["question"], self._k, where=where)
+        attributes = {**kind(SpanKind.RETRIEVER), SpanAttributes.INPUT_VALUE: state["question"]}
+        with tracer.start_as_current_span(
+            "retrieve", context=state["trace"], attributes=attributes
+        ) as span:
+            sources = self._index.search(state["question"], self._k, where=where)
+            record_pages(span, SpanAttributes.RETRIEVAL_DOCUMENTS, sources)
         return {"sources": sources, "timings": {"retrieve": time.perf_counter() - started}}
 
     def _route(self, state: AnswerState) -> str:
@@ -189,24 +219,50 @@ class GroundedAgent:
         timings = dict(state["timings"])
         parts: list[str] = []
         user = f"Sources:\n\n{format_sources(state['sources'])}\n\nQuestion: {state['question']}"
-        for token in self._chat.stream(
-            prompts.ANSWER_PROMPT_V2, user, reasoning=state["reasoning"]
-        ):
-            if not parts:
-                timings["first_token"] = time.perf_counter() - started
-            parts.append(token)
-            # only stream() listens; run() ignores what the writer sends
-            writer({"token": token})
+        attributes: dict[str, AttributeValue] = {
+            **kind(SpanKind.LLM),
+            SpanAttributes.INPUT_VALUE: user,
+            "llm.reasoning": state["reasoning"],
+        }
+        with tracer.start_as_current_span(
+            "write answer", context=state["trace"], attributes=attributes
+        ) as span:
+            for token in self._chat.stream(
+                prompts.ANSWER_PROMPT_V2, user, reasoning=state["reasoning"]
+            ):
+                if not parts:
+                    timings["first_token"] = time.perf_counter() - started
+                    span.add_event("first token")
+                parts.append(token)
+                # only stream() listens; run() ignores what the writer sends
+                writer({"token": token})
+            reply = "".join(parts)
+            span.set_attribute(SpanAttributes.OUTPUT_VALUE, reply)
         timings["answer"] = time.perf_counter() - started
-        return {"reply": "".join(parts), "timings": timings}
+        return {"reply": reply, "timings": timings}
 
     def _check_citations(self, state: AnswerState) -> dict[str, object]:
-        if prompts.NOT_IN_SOURCES in state["reply"]:
-            return self._decline(state)
-        answer, cited = check_citations(state["reply"], len(state["sources"]))
-        return {"answer": answer, "cited": cited}
+        with tracer.start_as_current_span(
+            "check citations", context=state["trace"], attributes=kind(SpanKind.GUARDRAIL)
+        ) as span:
+            reply = state["reply"]
+            if prompts.NOT_IN_SOURCES in reply:
+                span.set_attribute("declined", True)
+                return self._declined(state)
+            answer, cited = check_citations(reply, len(state["sources"]))
+            removed = len(CITATION.findall(reply)) - len(CITATION.findall(answer))
+            span.set_attribute("citations.removed", removed)
+            return {"answer": answer, "cited": cited}
 
     def _decline(self, state: AnswerState) -> dict[str, object]:
+        """Reached when no page scores high enough to show the model."""
+        with tracer.start_as_current_span(
+            "decline", context=state["trace"], attributes=kind(SpanKind.GUARDRAIL)
+        ):
+            return self._declined(state)
+
+    @staticmethod
+    def _declined(state: AnswerState) -> dict[str, object]:
         french = looks_french(state["question"])
         message = prompts.DECLINE_MESSAGE_FR if french else prompts.DECLINE_MESSAGE_EN
         return {"answer": message, "cited": [], "declined": True}
