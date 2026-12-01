@@ -11,6 +11,7 @@ from mcp.server.mcpserver import MCPServer
 
 from schoolwork_rag.config import get_settings
 from schoolwork_rag.library import Library
+from schoolwork_rag.tracing import setup_tracing
 
 INSTRUCTIONS = (
     "These tools search the student's own course material (slides, labs, exercise sheets, past "
@@ -78,6 +79,7 @@ def ask_courses(
 
 
 def main() -> None:
+    setup_tracing(get_settings().tracing_endpoint, service="schoolwork-rag-mcp")
     server.run()
 
 

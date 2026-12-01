@@ -7,6 +7,8 @@ from collections.abc import Iterator
 from typing import Any, Protocol
 
 import httpx
+from openinference.semconv.trace import SpanAttributes
+from opentelemetry import trace
 
 from schoolwork_rag.config import Settings
 from schoolwork_rag.exceptions import OllamaUnavailableError
@@ -65,6 +67,10 @@ class OllamaClient:
         elif settings.chat_model.startswith("qwen3"):
             # qwen3 thinks by default, which costs seconds and rarely helps on course questions
             payload["think"] = False
+        # the model call's span, opened by the caller: phoenix shows these next to the reply
+        span = trace.get_current_span()
+        span.set_attribute(SpanAttributes.LLM_MODEL_NAME, settings.chat_model)
+        span.set_attribute(SpanAttributes.LLM_INVOCATION_PARAMETERS, json.dumps(options))
         try:
             with self._client.stream("POST", "/api/chat", json=payload) as response:
                 response.raise_for_status()
@@ -77,5 +83,12 @@ class OllamaClient:
                     token = data.get("message", {}).get("content", "")
                     if token:
                         yield token
+                    if data.get("done"):
+                        span.set_attribute(
+                            SpanAttributes.LLM_TOKEN_COUNT_PROMPT, data.get("prompt_eval_count", 0)
+                        )
+                        span.set_attribute(
+                            SpanAttributes.LLM_TOKEN_COUNT_COMPLETION, data.get("eval_count", 0)
+                        )
         except httpx.HTTPError as exc:
             raise OllamaUnavailableError("Failed to communicate with Ollama.") from exc

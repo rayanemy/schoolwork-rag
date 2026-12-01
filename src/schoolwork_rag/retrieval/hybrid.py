@@ -20,10 +20,13 @@ from chromadb.api.models.Collection import Collection
 from chromadb.config import Settings
 from chromadb.types import Where
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from openinference.semconv.trace import RerankerAttributes
+from opentelemetry.util.types import AttributeValue
 
 from schoolwork_rag.ingestion.documents import Page
 from schoolwork_rag.retrieval.embeddings import load_offline_first
 from schoolwork_rag.retrieval.keyword import KeywordIndex
+from schoolwork_rag.tracing import SpanKind, kind, record_pages, tracer
 
 # reciprocal rank fusion constant: 60 is the value from the original paper (Cormack et al., 2009)
 RRF_K = 60
@@ -78,6 +81,7 @@ class Reranker:
         from sentence_transformers import CrossEncoder
 
         on_gpu = torch.cuda.is_available()
+        self.model_name = model_name
         self._model = load_offline_first(
             CrossEncoder,
             model_name,
@@ -214,16 +218,20 @@ class HybridIndex:
             return []
         rankings = []
         if mode in {"dense", "hybrid"}:
-            found = self.collection.query(
-                query_embeddings=np.asarray([self._embed_query(query)], dtype=np.float32),
-                n_results=min(candidates, len(allowed)),
-                where=chroma_filter(where),
-                include=[],
-            )
+            with tracer.start_as_current_span("dense search", attributes=kind(SpanKind.RETRIEVER)):
+                found = self.collection.query(
+                    query_embeddings=np.asarray([self._embed_query(query)], dtype=np.float32),
+                    n_results=min(candidates, len(allowed)),
+                    where=chroma_filter(where),
+                    include=[],
+                )
             rankings.append([self._position[id_] for id_ in found["ids"][0]])
         if mode in {"keyword", "hybrid"}:
-            skip = set(range(len(self.chunks))) - set(allowed)
-            rankings.append([i for i, _ in self._keywords.search(query, candidates, skip)])
+            with tracer.start_as_current_span(
+                "keyword search", attributes=kind(SpanKind.RETRIEVER)
+            ):
+                skip = set(range(len(self.chunks))) - set(allowed)
+                rankings.append([i for i, _ in self._keywords.search(query, candidates, skip)])
         fused: dict[int, float] = {}
         for ranking in rankings:
             for rank, index in enumerate(ranking):
@@ -234,11 +242,21 @@ class HybridIndex:
         if reranker is None or pool != "union":
             ordered = ordered[:candidates]
         if reranker is not None:
-            texts = [self.chunks[i].searchable() for i in ordered]
-            scored = sorted(
-                zip(ordered, reranker.scores(query, texts), strict=True), key=lambda x: -x[1]
-            )
-            return [(self.chunks[i], score) for i, score in scored[:k]]
+            attributes: dict[str, AttributeValue] = {
+                **kind(SpanKind.RERANKER),
+                RerankerAttributes.RERANKER_MODEL_NAME: reranker.model_name,
+                RerankerAttributes.RERANKER_QUERY: query,
+                RerankerAttributes.RERANKER_TOP_K: k,
+                "reranker.candidates": len(ordered),
+            }
+            with tracer.start_as_current_span("rerank", attributes=attributes) as span:
+                texts = [self.chunks[i].searchable() for i in ordered]
+                scored = sorted(
+                    zip(ordered, reranker.scores(query, texts), strict=True), key=lambda x: -x[1]
+                )
+                best = [(self.chunks[i], score) for i, score in scored[:k]]
+                record_pages(span, RerankerAttributes.RERANKER_OUTPUT_DOCUMENTS, best)
+            return best
         return [(self.chunks[i], fused[i]) for i in ordered[:k]]
 
 

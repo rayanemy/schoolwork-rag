@@ -24,6 +24,7 @@ from schoolwork_rag.exceptions import (
 from schoolwork_rag.library import Library
 from schoolwork_rag.llm.ollama_client import LLMClient, OllamaClient
 from schoolwork_rag.logging_config import configure_logging, get_logger
+from schoolwork_rag.tracing import setup_tracing
 
 
 def create_app(
@@ -34,6 +35,7 @@ def create_app(
     """Create and configure the FastAPI application."""
     resolved_settings = settings or get_settings()
     configure_logging(resolved_settings)
+    setup_tracing(resolved_settings.tracing_endpoint)
     resolved_llm_client = llm_client or OllamaClient(resolved_settings)
 
     @asynccontextmanager
