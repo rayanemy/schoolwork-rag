@@ -14,6 +14,14 @@ services:
               count: all
               capabilities: [gpu]
 
+  # each answer's steps and timings, at http://localhost:6006
+  phoenix:
+    image: arizephoenix/phoenix:version-23.3.0
+    container_name: schoolwork-rag-phoenix
+    ports:
+      - "6006:6006"
+      - "4317:4317"
+
   api:
     build:
       context: .
@@ -21,12 +29,14 @@ services:
     container_name: schoolwork-rag-api
     depends_on:
       - ollama
+      - phoenix
     env_file:
       - .env
     environment:
       RAG_OLLAMA_BASE_URL: http://ollama:11434
       RAG_CORPUS_DIR: /data/courses
       RAG_INDEX_DIR: /data/index
+      RAG_TRACING_ENDPOINT: http://phoenix:4317
     ports:
       - "8000:8000"
     volumes:

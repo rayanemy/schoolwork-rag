@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     answer_top_k: int = Field(default=5, gt=0)
     # the study app, once built with npm run build
     app_dir: Path = Field(default=Path("./app/dist"))
+    # where to send traces, such as http://localhost:4317 for arize phoenix; empty turns them off
+    tracing_endpoint: str = Field(default="")
 
 
 @lru_cache(maxsize=1)
