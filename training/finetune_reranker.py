@@ -12,6 +12,9 @@ probably answer the question too, and would teach it the wrong lesson.
 
 With --leave-out, the left-out courses' pages are used neither as answers nor as wrong answers,
 and a second evaluation scores the left-out course, searched among every page.
+
+Pairs go through 4 at a time, with gradients summed over 4 batches: 16 pairs of 512 tokens at
+once overflow an 8 GB gpu, which windows then spills into system memory, 4 times slower.
 """
 
 from __future__ import annotations
@@ -98,7 +101,8 @@ def main() -> None:
     parser.add_argument("--leave-out", nargs="*", default=[], help="Courses to train without.")
     parser.add_argument("--negatives", type=int, default=3)
     parser.add_argument("--epochs", type=int, default=1)
-    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--accumulation", type=int, default=4, help="Batches per update.")
     parser.add_argument("--rank", type=int, default=16)
     parser.add_argument("--learning-rate", type=float, default=1e-4)
     parser.add_argument("--output", type=Path, default=OUTPUT)
@@ -159,6 +163,7 @@ def main() -> None:
         output_dir=str(ROOT / "models" / "checkpoints"),
         num_train_epochs=args.epochs,
         per_device_train_batch_size=args.batch_size,
+        gradient_accumulation_steps=args.accumulation,
         learning_rate=args.learning_rate,
         warmup_steps=0.1,
         bf16=True,
