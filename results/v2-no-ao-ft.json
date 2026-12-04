@@ -1,0 +1,52 @@
+{
+ "system": "v2-no-ao-ft",
+ "date": "2026-12-25",
+ "questions": {
+  "answerable": 82,
+  "unanswerable": 20
+ },
+ "index": {
+  "files": 144,
+  "duplicates_dropped": 5,
+  "pages": 4426,
+  "pages_read_by_vision": 494,
+  "chunks": 5439,
+  "chunks_embedded": 5437,
+  "embedder": "bge-m3-no-ao",
+  "reading_minutes": 0.4590805499998775,
+  "minutes": 1.5641781966667623,
+  "failed": []
+ },
+ "retrieval": {
+  "recall@1": 0.6951219512195121,
+  "recall@5": 0.9024390243902439,
+  "mrr@5": 0.7721544715447154,
+  "recall@5 by group": {
+   "past exams": 0.6666666666666666,
+   "course, text pages": 0.96,
+   "course, scanned pages": 0.9411764705882353
+  },
+  "recall@5 by course": {
+   "AC": 1.0,
+   "AO": 0.7142857142857143,
+   "CPP1": 1.0,
+   "CPP2": 1.0,
+   "MDD": 1.0,
+   "MP": 1.0,
+   "RU": 0.875,
+   "SGBD": 0.9,
+   "TSI": 1.0
+  },
+  "recall@1 by course": {
+   "AC": 0.8,
+   "AO": 0.5238095238095238,
+   "CPP1": 1.0,
+   "CPP2": 0.7,
+   "MDD": 0.6666666666666666,
+   "MP": 1.0,
+   "RU": 0.625,
+   "SGBD": 0.9,
+   "TSI": 0.6
+  }
+ }
+}

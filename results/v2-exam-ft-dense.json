@@ -1,0 +1,52 @@
+{
+ "system": "v2-exam-ft-dense",
+ "date": "2026-12-25",
+ "questions": {
+  "answerable": 82,
+  "unanswerable": 20
+ },
+ "index": {
+  "files": 144,
+  "duplicates_dropped": 5,
+  "pages": 4426,
+  "pages_read_by_vision": 494,
+  "chunks": 5439,
+  "chunks_embedded": 5437,
+  "embedder": "bge-m3-exam",
+  "reading_minutes": 0.5912992599992625,
+  "minutes": 1.7019545099998747,
+  "failed": []
+ },
+ "retrieval": {
+  "recall@1": 0.4634146341463415,
+  "recall@5": 0.8292682926829268,
+  "mrr@5": 0.5857723577235773,
+  "recall@5 by group": {
+   "past exams": 0.7333333333333333,
+   "course, text pages": 0.88,
+   "course, scanned pages": 0.7647058823529411
+  },
+  "recall@5 by course": {
+   "AC": 1.0,
+   "AO": 0.7619047619047619,
+   "CPP1": 1.0,
+   "CPP2": 1.0,
+   "MDD": 0.8888888888888888,
+   "MP": 0.8,
+   "RU": 0.5,
+   "SGBD": 0.7,
+   "TSI": 1.0
+  },
+  "recall@1 by course": {
+   "AC": 0.4,
+   "AO": 0.38095238095238093,
+   "CPP1": 0.5,
+   "CPP2": 0.7,
+   "MDD": 0.5555555555555556,
+   "MP": 0.6,
+   "RU": 0.25,
+   "SGBD": 0.4,
+   "TSI": 0.5
+  }
+ }
+}

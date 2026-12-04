@@ -1,0 +1,52 @@
+{
+ "system": "v2-exam-ft-reranker",
+ "date": "2026-12-25",
+ "questions": {
+  "answerable": 82,
+  "unanswerable": 20
+ },
+ "index": {
+  "files": 143,
+  "duplicates_dropped": 5,
+  "pages": 4424,
+  "pages_read_by_vision": 494,
+  "chunks": 5432,
+  "chunks_embedded": 5430,
+  "embedder": "BAAI/bge-m3",
+  "reading_minutes": 50.985887233333294,
+  "minutes": 52.34230212333302,
+  "failed": []
+ },
+ "retrieval": {
+  "recall@1": 0.6951219512195121,
+  "recall@5": 0.8902439024390244,
+  "mrr@5": 0.7697154471544716,
+  "recall@5 by group": {
+   "past exams": 0.6,
+   "course, text pages": 0.98,
+   "course, scanned pages": 0.8823529411764706
+  },
+  "recall@5 by course": {
+   "AC": 1.0,
+   "AO": 0.7142857142857143,
+   "CPP1": 1.0,
+   "CPP2": 1.0,
+   "MDD": 1.0,
+   "MP": 1.0,
+   "RU": 0.75,
+   "SGBD": 0.9,
+   "TSI": 1.0
+  },
+  "recall@1 by course": {
+   "AC": 1.0,
+   "AO": 0.5238095238095238,
+   "CPP1": 1.0,
+   "CPP2": 0.8,
+   "MDD": 0.6666666666666666,
+   "MP": 1.0,
+   "RU": 0.5,
+   "SGBD": 0.8,
+   "TSI": 0.6
+  }
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "generated": 6602,
+ "dropped": {
+  "points at the page, or too short": 104,
+  "repeated": 95,
+  "too close to a benchmark question": 29
+ },
+ "kept": 6374,
+ "by kind": {
+  "generic": 3848,
+  "exam": 2526
+ },
+ "by course": {
+  "AC": 472,
+  "AO": 1895,
+  "CPP1": 353,
+  "CPP2": 482,
+  "MDD": 1019,
+  "MP": 155,
+  "RU": 257,
+  "SGBD": 1233,
+  "TSI": 508
+ },
+ "validation pairs": 345,
+ "too close threshold": 0.8
+}
