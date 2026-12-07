@@ -202,6 +202,16 @@ SYSTEMS: dict[str, Callable[[Path], Hybrid]] = {
     "v2-qwen3": lambda corpus: Hybrid(corpus, "hybrid", rerank=True, chat_model="qwen3:8b"),
     "v2-gemma4": lambda corpus: Hybrid(corpus, "hybrid", rerank=True, chat_model="gemma4:e4b"),
     "v2-llama3.2": lambda corpus: Hybrid(corpus, "hybrid", rerank=True, chat_model="llama3.2"),
+    # the fine-tuned search, with qwen3 thinking before it answers, as the app offers for exams
+    "v2-exam-ft-reasoning": lambda corpus: Hybrid(
+        corpus,
+        "hybrid",
+        rerank=True,
+        embedder=EXAM_EMBEDDER,
+        index_name="v2-exam-ft",
+        reranker=EXAM_RERANKER,
+        reasoning=True,
+    ),
 }
 
 
@@ -279,13 +289,15 @@ def summarize(
         gold = {(g["doc"], g["page"]) for g in item["gold_pages"]}
         return any(tuple(page) in gold for page in records[item["id"]].get("cited", []))
 
-    groups = {
+    every_group = {
         "past exams": [i for i in answerable if i["kind"] == "past_exam"],
         "course, text pages": [
             i for i in answerable if i["kind"] == "course" and i["modality"] == "text"
         ],
         "course, scanned pages": [i for i in answerable if i["modality"] == "scan"],
     }
+    # a run limited to one kind of question (--kind) leaves the other groups empty
+    groups = {name: group for name, group in every_group.items() if group}
     courses = sorted({i["cls"] for i in answerable})
     by_course = {course: [i for i in answerable if i["cls"] == course] for course in courses}
     mrr = statistics.mean(
@@ -318,10 +330,16 @@ def summarize(
             # a lower bound: an answer can also cite a page the benchmark didn't list
             "cites a reference page": sum(map(cites_reference, answerable)) / len(answerable),
             **citation_support(records.values()),
-            "declined when not covered": sum(
-                records[i["id"]]["verdict"] == "declined" for i in unanswerable
-            )
-            / len(unanswerable),
+            **(
+                {
+                    "declined when not covered": sum(
+                        records[i["id"]]["verdict"] == "declined" for i in unanswerable
+                    )
+                    / len(unanswerable)
+                }
+                if unanswerable
+                else {}
+            ),
         },
         "latency": {
             "median_seconds": statistics.median(seconds),
@@ -338,11 +356,17 @@ def main() -> None:
     parser.add_argument("--system", choices=sorted(SYSTEMS), required=True)
     parser.add_argument("--judge-model", default="qwen3:8b")
     parser.add_argument("--retrieval-only", action="store_true", help="Skip answers and judging.")
+    parser.add_argument(
+        "--kind",
+        choices=["past_exam", "course"],
+        help="Measure one kind of question only, for slow versions such as the reasoning mode.",
+    )
     # answers vary a little between runs even at temperature 0, so a system is measured repeatedly
     parser.add_argument("--repeat", default="", help="Name of a repeated run, such as run2.")
     args = parser.parse_args()
 
-    items = load_benchmark()
+    benchmark = load_benchmark()
+    items = [item for item in benchmark if args.kind in (None, item["kind"])]
     system = SYSTEMS[args.system](args.corpus)
     name = f"{args.system}-{args.repeat}" if args.repeat else args.system
     runs_path = RUNS / f"{name}.jsonl"
@@ -351,7 +375,7 @@ def main() -> None:
 
     if not system.is_indexed():
         print(f"building the {system.index_name} index...", flush=True)
-        report = system.index(held_out_documents(items))
+        report = system.index(held_out_documents(benchmark))
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(json.dumps(report, indent=1), encoding="utf-8")
     index_report = json.loads(report_path.read_text(encoding="utf-8"))
