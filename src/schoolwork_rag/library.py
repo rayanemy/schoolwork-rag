@@ -62,7 +62,13 @@ def build_index(
     read_minutes = (time.perf_counter() - started) / 60
     chunks = make_chunks(pages)
     embedder = Embedder(settings.embedding_model)
-    index = HybridIndex.build(chunks, embedder.embed_texts, embedder.embed_query, folder=folder)
+    index = HybridIndex.build(
+        chunks,
+        embedder.embed_texts,
+        embedder.embed_query,
+        folder=folder,
+        embedder=settings.embedding_model,
+    )
     return IndexReport(
         files=len({page.doc for page in pages}),
         duplicates_dropped=sum(len(paths) for paths in copies.values()),

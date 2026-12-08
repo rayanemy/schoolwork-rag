@@ -126,27 +126,35 @@ class HybridIndex:
         embed_query: Callable[[str], list[float]],
         folder: Path | None = None,
         batch_size: int = 32,
+        embedder: str = "",
     ) -> HybridIndex:
         """Store the chunks in the collection in folder, in memory without one. A chunk already
-        stored with the same text keeps its vector, so re-indexing only embeds new chunks."""
+        stored with the same text keeps its vector, so re-indexing only embeds new chunks, unless
+        another embedding model made the stored vectors: then every chunk is embedded again."""
         collection = open_collection(folder)
-        stored = collection.get(include=["documents", "embeddings", "metadatas"])
-        known: dict[str, np.ndarray] = {
-            to_chunk(id_, text, metadata).searchable(): vector
-            for id_, text, metadata, vector in zip(
-                stored["ids"],
-                stored["documents"] or [],
-                stored["metadatas"] or [],
-                stored["embeddings"] if stored["embeddings"] is not None else [],
-                strict=True,
-            )
-        }
+        same_model = (collection.metadata or {}).get("embedder", "") == embedder
+        known: dict[str, np.ndarray] = {}
+        if same_model:
+            stored = collection.get(include=["documents", "embeddings", "metadatas"])
+            known = {
+                to_chunk(id_, text, metadata).searchable(): vector
+                for id_, text, metadata, vector in zip(
+                    stored["ids"],
+                    stored["documents"] or [],
+                    stored["metadatas"] or [],
+                    stored["embeddings"] if stored["embeddings"] is not None else [],
+                    strict=True,
+                )
+            }
         missing = list(dict.fromkeys(c.searchable() for c in chunks if c.searchable() not in known))
         for start in range(0, len(missing), batch_size):
             batch = missing[start : start + batch_size]
             known.update(zip(batch, np.asarray(embed_texts(batch), dtype=np.float32), strict=True))
         vectors = np.asarray([known[c.searchable()] for c in chunks], dtype=np.float32)
         index = cls.from_vectors(chunks, vectors, embed_query, collection)
+        # recorded once every vector is stored, so a build stopped halfway is redone in full
+        if not same_model:
+            collection.modify(metadata={"embedder": embedder})
         index.newly_embedded = len(missing)
         return index
 
