@@ -1,0 +1,50 @@
+{
+ "system": "v2-exam-ft-reasoning-run2",
+ "date": "2026-12-25",
+ "questions": {
+  "answerable": 15,
+  "unanswerable": 0
+ },
+ "index": {
+  "files": 144,
+  "duplicates_dropped": 5,
+  "pages": 4426,
+  "pages_read_by_vision": 494,
+  "chunks": 5439,
+  "chunks_embedded": 5437,
+  "embedder": "bge-m3-exam",
+  "reading_minutes": 0.5912992599992625,
+  "minutes": 1.7019545099998747,
+  "failed": []
+ },
+ "retrieval": {
+  "recall@1": 0.4666666666666667,
+  "recall@5": 0.6666666666666666,
+  "mrr@5": 0.5666666666666667,
+  "recall@5 by group": {
+   "past exams": 0.6666666666666666
+  },
+  "recall@5 by course": {
+   "AO": 0.6666666666666666
+  },
+  "recall@1 by course": {
+   "AO": 0.4666666666666667
+  }
+ },
+ "answers": {
+  "accuracy": 0.6,
+  "accuracy by group": {
+   "past exams": 0.6
+  },
+  "accuracy by course": {
+   "AO": 0.6
+  },
+  "cites a reference page": 0.6,
+  "citations checked": 39,
+  "citations supported": 0.7948717948717948
+ },
+ "latency": {
+  "median_seconds": 16.741935099998955,
+  "p95_seconds": 53.40196330001345
+ }
+}

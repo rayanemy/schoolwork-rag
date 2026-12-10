@@ -1,0 +1,79 @@
+{
+ "system": "v2-exam-ft-run2",
+ "date": "2026-12-25",
+ "questions": {
+  "answerable": 82,
+  "unanswerable": 20
+ },
+ "index": {
+  "files": 144,
+  "duplicates_dropped": 5,
+  "pages": 4426,
+  "pages_read_by_vision": 494,
+  "chunks": 5439,
+  "chunks_embedded": 5437,
+  "embedder": "bge-m3-exam",
+  "reading_minutes": 0.5912992599992625,
+  "minutes": 1.7019545099998747,
+  "failed": []
+ },
+ "retrieval": {
+  "recall@1": 0.6707317073170732,
+  "recall@5": 0.9024390243902439,
+  "mrr@5": 0.7672764227642277,
+  "recall@5 by group": {
+   "past exams": 0.6666666666666666,
+   "course, text pages": 0.96,
+   "course, scanned pages": 0.9411764705882353
+  },
+  "recall@5 by course": {
+   "AC": 1.0,
+   "AO": 0.7142857142857143,
+   "CPP1": 1.0,
+   "CPP2": 1.0,
+   "MDD": 1.0,
+   "MP": 1.0,
+   "RU": 0.875,
+   "SGBD": 0.9,
+   "TSI": 1.0
+  },
+  "recall@1 by course": {
+   "AC": 1.0,
+   "AO": 0.5238095238095238,
+   "CPP1": 1.0,
+   "CPP2": 0.6,
+   "MDD": 0.6666666666666666,
+   "MP": 1.0,
+   "RU": 0.5,
+   "SGBD": 0.8,
+   "TSI": 0.6
+  }
+ },
+ "answers": {
+  "accuracy": 0.8170731707317073,
+  "accuracy by group": {
+   "past exams": 0.6,
+   "course, text pages": 0.92,
+   "course, scanned pages": 0.7058823529411765
+  },
+  "accuracy by course": {
+   "AC": 1.0,
+   "AO": 0.6666666666666666,
+   "CPP1": 1.0,
+   "CPP2": 0.8,
+   "MDD": 0.8888888888888888,
+   "MP": 0.8,
+   "RU": 0.625,
+   "SGBD": 0.9,
+   "TSI": 1.0
+  },
+  "cites a reference page": 0.8048780487804879,
+  "citations checked": 147,
+  "citations supported": 0.8027210884353742,
+  "declined when not covered": 0.95
+ },
+ "latency": {
+  "median_seconds": 3.6454090499901213,
+  "p95_seconds": 6.620418200036511
+ }
+}
