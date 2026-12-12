@@ -42,6 +42,7 @@ RETRIEVAL_STEPS = {
     "v2-dense": "bge-m3, scans read by gemma4",
     "v2-hybrid": "BM25 + bge-m3, fused",
     "v2-rerank": "+ reranker on both result lists",
+    "v2-exam-ft": "+ both fine-tuned on the courses",
 }
 
 
