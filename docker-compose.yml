@@ -18,6 +18,9 @@ services:
   phoenix:
     image: arizephoenix/phoenix:version-23.3.0
     container_name: schoolwork-rag-phoenix
+    environment:
+      # a local viewer: recent versions ask for a login, and an api key with every trace
+      PHOENIX_ENABLE_AUTH: "false"
     ports:
       - "6006:6006"
       - "4317:4317"
