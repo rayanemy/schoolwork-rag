@@ -40,7 +40,7 @@ All models run locally, through [Ollama](https://ollama.com/) or [sentence-trans
 | Storing | chunks, metadata and vectors in a Chroma collection | adding a PDF only embeds its new pages |
 | Tracing | an OpenTelemetry span for each step, viewed in Arize Phoenix | shows where each second of an answer goes |
 
-The same search is available three ways: the React app, a FastAPI service, and an MCP server, so Claude can search the courses too. The exam radar matches every past exam page with its closest course pages, and ranks the pages that come up most.
+The search is available in the React app, through a FastAPI service, and to Claude through an MCP server. The exam radar ranks the course pages that past exams draw on most.
 
 ## Results
 
@@ -52,7 +52,7 @@ The benchmark has 102 questions about my 9 courses of this year: 15 real past-ex
 | Correct answers | 20% | **82%** |
 | Declines when the courses don't cover it | 25% | **95%** |
 | Cited pages that back the sentence | | **80%** |
-| Median time for a full answer | 16.3 s | **5.6 s** (3.6 s in the laptop's performance mode) |
+| Median time for a full answer | 16.3 s | **5.6 s** |
 | PDFs it couldn't read | 10 of 134 | **0** |
 
 | | |
@@ -115,7 +115,7 @@ docker run -p 6006:6006 -p 4317:4317 -e PHOENIX_ENABLE_AUTH=false arizephoenix/p
 RAG_TRACING_ENDPOINT=http://localhost:4317 uvicorn schoolwork_rag.api.main:create_app --factory --port 8000
 ```
 
-Each answer then appears at http://localhost:6006 as a tree of steps with their timings, inputs and outputs: both searches, the reranking, the model call with its token counts, and the citation check. `docker compose up` starts Phoenix with the rest.
+Each answer then shows up at http://localhost:6006, step by step. `docker compose up` starts Phoenix too.
 
 ### With Claude
 
@@ -136,13 +136,17 @@ python training/finetune.py --output models/bge-m3-courses
 python training/finetune_reranker.py --output models/reranker-courses
 ```
 
-Set `RAG_EMBEDDING_MODEL` and `RAG_RERANK_MODEL` to the two folders to use them, then index again: the index notices the new embedder and embeds every page again. The questions and per-question results stay in `eval/data/`, which git ignores: only the aggregate scores in `results/` are published.
+Point `RAG_EMBEDDING_MODEL` and `RAG_RERANK_MODEL` at the two folders and index again. Questions and per-question results stay in `eval/data/`, which git ignores.
 
 ## Where the Project Comes From
 
-The first version, from May, had what a RAG demo usually has: a FastAPI service, a LangGraph agent that asked the LLM to grade every retrieved chunk, and ChromaDB or FAISS behind one interface. I had never measured it. On this semester's courses, it couldn't open 10 of its 134 PDFs, read nothing from scanned pages, and found the right page for one question in six.
+The first version, from May, was a typical RAG demo that I had never measured. On this semester's courses, it couldn't open 10 of its 134 PDFs, read nothing from scans, and found the right page for 1 question in 6.
 
-So this version started with a benchmark instead of code: 102 questions about my 9 courses, real past-exam questions with their official corrections included, each checked against the pages that answer it. Then I rebuilt the pipeline one stage at a time, and kept what moved the score. The benchmark also said when something didn't work: my first fine-tuning gained nothing, and looking at which questions failed is what led to the second one. The old README's roadmap said "no reranker or hybrid retrieval yet" and "no streaming": both are in now.
+So this version started with a benchmark instead of code. Then I rebuilt the pipeline one stage at a time, and kept what moved the score:
+- **Reading scans** with a vision model: right page in the top 5 from 74% to 82%
+- **Hybrid search and a reranker:** 87%
+- **One cited, streamed answer** instead of grading every chunk with the LLM: 3× faster
+- **Fine-tuning on exam-style questions**, once the first attempt had failed: 90%
 
 ## Project Structure
 
