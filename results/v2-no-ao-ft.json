@@ -48,5 +48,32 @@
    "SGBD": 0.9,
    "TSI": 0.6
   }
+ },
+ "answers": {
+  "accuracy": 0.7804878048780488,
+  "accuracy by group": {
+   "past exams": 0.5333333333333333,
+   "course, text pages": 0.92,
+   "course, scanned pages": 0.5882352941176471
+  },
+  "accuracy by course": {
+   "AC": 1.0,
+   "AO": 0.6190476190476191,
+   "CPP1": 1.0,
+   "CPP2": 0.7,
+   "MDD": 0.8888888888888888,
+   "MP": 0.8,
+   "RU": 0.625,
+   "SGBD": 1.0,
+   "TSI": 0.8
+  },
+  "cites a reference page": 0.7926829268292683,
+  "citations checked": 155,
+  "citations supported": 0.7935483870967742,
+  "declined when not covered": 0.9
+ },
+ "latency": {
+  "median_seconds": 3.9209996499994304,
+  "p95_seconds": 7.074676299991552
  }
 }

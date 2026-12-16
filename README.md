@@ -74,10 +74,10 @@ Backed citations went from 87% to 80% with the fine-tuning. The new search finds
 | Right page in the top 5 | 86.6% | **90.2%** | **90.2%** |
 | Same, past-exam questions (AO) | 60% | 67% | 67% |
 | Right page first, AO questions | 48% | 52% | 52% |
-| Correct answers | 77.4% | **81.7%** | |
-| Same, past-exam questions | 48% | **60%** | |
+| Correct answers | 77.4% | **81.7%** | 78.0% |
+| Same, past-exam questions | 48% | **60%** | 53% |
 
-The pair that never saw AO matches the other one on it, and its reranker went from 0.86 to 0.92 (MRR@10) on 400 generated AO questions: the gain carries to a course it never trained on. On the 82 real questions, that's 6 pages found and 3 lost, which a bigger benchmark would confirm.
+On AO, the pair that never saw it finds pages as well as the other one, and its reranker went from 0.86 to 0.92 (MRR@10) on 400 generated AO questions: the search gain carries to a course it never trained on. Its answers gain less (53% on past exams, against 60%), so training on the course itself still helps. On the 82 real questions, the fine-tuned search found 6 more pages and lost 3, which a bigger benchmark would confirm.
 
 ### Also Measured
 

@@ -1,0 +1,79 @@
+{
+ "system": "v2-no-ao-ft-run2",
+ "date": "2026-12-25",
+ "questions": {
+  "answerable": 82,
+  "unanswerable": 20
+ },
+ "index": {
+  "files": 144,
+  "duplicates_dropped": 5,
+  "pages": 4426,
+  "pages_read_by_vision": 494,
+  "chunks": 5439,
+  "chunks_embedded": 5437,
+  "embedder": "bge-m3-no-ao",
+  "reading_minutes": 0.4590805499998775,
+  "minutes": 1.5641781966667623,
+  "failed": []
+ },
+ "retrieval": {
+  "recall@1": 0.6951219512195121,
+  "recall@5": 0.9024390243902439,
+  "mrr@5": 0.7721544715447154,
+  "recall@5 by group": {
+   "past exams": 0.6666666666666666,
+   "course, text pages": 0.96,
+   "course, scanned pages": 0.9411764705882353
+  },
+  "recall@5 by course": {
+   "AC": 1.0,
+   "AO": 0.7142857142857143,
+   "CPP1": 1.0,
+   "CPP2": 1.0,
+   "MDD": 1.0,
+   "MP": 1.0,
+   "RU": 0.875,
+   "SGBD": 0.9,
+   "TSI": 1.0
+  },
+  "recall@1 by course": {
+   "AC": 0.8,
+   "AO": 0.5238095238095238,
+   "CPP1": 1.0,
+   "CPP2": 0.7,
+   "MDD": 0.6666666666666666,
+   "MP": 1.0,
+   "RU": 0.625,
+   "SGBD": 0.9,
+   "TSI": 0.6
+  }
+ },
+ "answers": {
+  "accuracy": 0.7804878048780488,
+  "accuracy by group": {
+   "past exams": 0.5333333333333333,
+   "course, text pages": 0.92,
+   "course, scanned pages": 0.5882352941176471
+  },
+  "accuracy by course": {
+   "AC": 1.0,
+   "AO": 0.6190476190476191,
+   "CPP1": 1.0,
+   "CPP2": 0.7,
+   "MDD": 0.8888888888888888,
+   "MP": 0.8,
+   "RU": 0.625,
+   "SGBD": 1.0,
+   "TSI": 0.8
+  },
+  "cites a reference page": 0.7926829268292683,
+  "citations checked": 155,
+  "citations supported": 0.7935483870967742,
+  "declined when not covered": 0.9
+ },
+ "latency": {
+  "median_seconds": 3.915160000004107,
+  "p95_seconds": 7.073234400013462
+ }
+}
