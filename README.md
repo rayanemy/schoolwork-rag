@@ -51,7 +51,7 @@ The benchmark has 102 questions about my 9 courses of this year: 15 real past-ex
 | Right page in the top 5 | 17% | **90%** |
 | Correct answers | 20% | **82%** |
 | Declines when the courses don't cover it | 25% | **95%** |
-| Cited pages that back the sentence | | **80%** |
+| Cited pages that back the sentence | N/A | **80%** |
 | Median time for a full answer | 16.3 s | **5.6 s** |
 | PDFs it couldn't read | 10 of 134 | **0** |
 
