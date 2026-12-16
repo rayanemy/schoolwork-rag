@@ -65,9 +65,9 @@ Backed citations went from 87% to 80% with the fine-tuning. The new search finds
 
 ### Fine-Tuning on the Courses
 
-- **First try:** bge-m3 on 4,000 generic questions gained nothing. The misses were past-exam questions: right page in the top 5 for 60% of them, against 94% for course text pages.
-- **Second try:** qwen3 wrote 2,600 exam-style questions, and I dropped the 29 too close to a benchmark question. bge-m3 and the reranker were then fine-tuned with LoRA, about 20 minutes each on the laptop GPU.
-- **Memorization test:** a second pair, trained without AO, the course all 15 past-exam questions come from.
+- First try: bge-m3 on 4,000 generic questions gained nothing. The misses were past-exam questions: right page in the top 5 for 60% of them, against 94% for course text pages.
+- Second try: qwen3 wrote 2,600 exam-style questions, and I dropped the 29 too close to a benchmark question. bge-m3 and the reranker were then fine-tuned with LoRA, about 20 minutes each on the laptop GPU.
+- Memorization test: a second pair, trained without Computer Architecture (AO), the course all 15 past-exam questions come from.
 
 | | Base models | Fine-tuned | Fine-tuned without AO |
 |---|---:|---:|---:|
@@ -81,8 +81,8 @@ The pair that never saw AO matches the other one on it, and its reranker went fr
 
 ### Also Measured
 
-- **Reasoning mode** (the app's "Raisonner d'abord" switch): 64% correct on past exams against 60%, but 18.5 s per answer, so it stays off by default.
-- **Chroma:** at 5,400 chunks, an exact search takes 1 ms, so Chroma doesn't make search faster. It returned exactly the same 40 nearest chunks on all 102 questions, and brings course filters and incremental updates (6 PDFs added in 1.5 minutes).
+- Reasoning mode (the app's "Raisonner d'abord" switch): 64% correct on past exams against 60%, but 18.5 s per answer, so it stays off by default.
+- Chroma: at 5,400 chunks, an exact search takes 1 ms, so Chroma doesn't make search faster. It returned exactly the same 40 nearest chunks on all 102 questions, and brings course filters and incremental updates (6 PDFs added in 1.5 minutes).
 
 ## Quick Start
 
@@ -138,10 +138,10 @@ Point `RAG_EMBEDDING_MODEL` and `RAG_RERANK_MODEL` at the two folders and index 
 The first version, from May, was a typical RAG demo that I had never measured. On this semester's courses, it couldn't open 10 of its 134 PDFs, read nothing from scans, and found the right page for 1 question in 6.
 
 So this version started with a benchmark instead of code. Then I rebuilt the pipeline one stage at a time, and kept what moved the score:
-- **Reading scans** with a vision model: right page in the top 5 from 74% to 82%
-- **Hybrid search and a reranker:** 87%
-- **One cited, streamed answer** instead of grading every chunk with the LLM: 3× faster
-- **Fine-tuning on exam-style questions**, once the first attempt had failed: 90%
+- Reading scans with a vision model: right page in the top 5 from 74% to 82%
+- Hybrid search and a reranker: 87%
+- One cited, streamed answer instead of grading every chunk with the LLM: 3× faster
+- Fine-tuning on exam-style questions, once the first attempt had failed: 90%
 
 ## Project Structure
 
