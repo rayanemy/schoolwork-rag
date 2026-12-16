@@ -65,11 +65,9 @@ Backed citations went from 87% to 80% with the fine-tuning. The new search finds
 
 ### Fine-Tuning on the Courses
 
-My first fine-tuning of bge-m3, on 4,000 quick revision questions, found one more page and answered no better. Splitting the failures by question type showed where the gap was: past-exam questions found the right page 60% of the time, against 94% for questions about course text pages.
-
-So I had qwen3 write 2,600 more questions in the style of real exams (computations, "why" questions, true or false to justify), with questions from the AC, MDD and TSI exams as style examples. I dropped every question within 0.80 similarity of a benchmark question (29 of them), and fine-tuned both bge-m3 and the reranker with LoRA on the 6,400 questions left, about 20 minutes each on the laptop GPU.
-
-To check that the models learn how exams ask rather than memorizing this semester's courses, I trained a second pair without AO, the course all 15 past-exam questions come from:
+- **First try:** bge-m3 on 4,000 generic questions gained nothing. The misses were past-exam questions: right page in the top 5 for 60% of them, against 94% for course text pages.
+- **Second try:** qwen3 wrote 2,600 exam-style questions, and I dropped the 29 too close to a benchmark question. bge-m3 and the reranker were then fine-tuned with LoRA, about 20 minutes each on the laptop GPU.
+- **Memorization test:** a second pair, trained without AO, the course all 15 past-exam questions come from.
 
 | | Base models | Fine-tuned | Fine-tuned without AO |
 |---|---:|---:|---:|
@@ -79,15 +77,12 @@ To check that the models learn how exams ask rather than memorizing this semeste
 | Correct answers | 77.4% | **81.7%** | |
 | Same, past-exam questions | 48% | **60%** | |
 
-The pair that never saw AO does as well on it as the pair that did. On 400 generated AO questions, its reranker put the right page higher than the original one (MRR@10 from 0.86 to 0.92), so the gain carries to a course it never trained on. On 82 real questions, the search found the right page for 6 more questions and lost 3: a real gain, which a bigger benchmark would make certain.
+The pair that never saw AO matches the other one on it, and its reranker went from 0.86 to 0.92 (MRR@10) on 400 generated AO questions: the gain carries to a course it never trained on. On the 82 real questions, that's 6 pages found and 3 lost, which a bigger benchmark would confirm.
 
-### Reasoning Mode
+### Also Measured
 
-The app's "Raisonner d'abord" switch lets qwen3 think step by step before it answers. On the 15 past-exam questions, it solves two computations the normal mode always misses, but its sampling also breaks others: 64% correct over three runs, against 60%, in 18.5 s per answer instead of 3.6 s. So it stays a switch, off by default.
-
-### Why Chroma Changes Nothing Here
-
-At 5,400 chunks, comparing a question with every vector takes 1 ms, and an approximate index can only lose results. I store them in Chroma anyway, for the metadata filters (one course at a time) and the incremental updates (adding six PDFs re-embedded 134 chunks, in 1.5 minutes). With a wide search beam, Chroma returned exactly the same 40 nearest chunks as an exact search on all 102 questions, in 2 ms.
+- **Reasoning mode** (the app's "Raisonner d'abord" switch): 64% correct on past exams against 60%, but 18.5 s per answer, so it stays off by default.
+- **Chroma:** at 5,400 chunks, an exact search takes 1 ms, so Chroma doesn't make search faster. It returned exactly the same 40 nearest chunks on all 102 questions, and brings course filters and incremental updates (6 PDFs added in 1.5 minutes).
 
 ## Quick Start
 
